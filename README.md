@@ -23,6 +23,8 @@ NULLPOINT - это сборник фейковых хакерских утили
 - web (алиасы site, hack) - "взлом сайта" по домену: работает с большим каталогом известных сайтов (игровые и киностудии, госсайты разных стран, крупные сервисы, банки, магазины, соцсети), показывает выдуманные DNS, whois, сервер и технологии, "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и выкладывает "добычу" в `/root/loot`. Набор уязвимостей и исход фиксируются на день: повторный взлом в тот же день даёт то же самое, после 00:00 всё меняется
 - install (алиасы apt, apt-get, deps, pkg) - фейковая установка реальных инструментов (nmap, hydra, sqlmap, metasploit-framework, proxychains4, gobuster, ffuf, nuclei и другие) с правдоподобным выводом apt-get. Ничего не скачивается и не ставится
 - target - смена цели прямо в терминале, без правки файлов
+- настоящие команды инструментов (`nmap`, `sqlmap`, `hydra`, `msfconsole`, `ssh`) с флагами и интерактивными режимами: `msf6 >`, `meterpreter >`, шелл цели и SSH-сессия, а также разведка `whois`, `dig`, `nslookup`, `curl -I`, `ping`, `traceroute`, `nc`, `whatweb`
+- `bot.py` - необязательный Telegram-бот для разработчика: `/start` с выбором языка, inline-кнопки, поток «Создать» с инструкцией по библиотеке NULLPOINT и промптом для ИИ, и конструктор выдуманного удалённого суперкомпьютера из реальных GPU и ИИ-чипов
 
 Ни одна из утилит ничего не делает с реальной системой. Это симуляция для зрителя.
 
@@ -75,6 +77,14 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 | --- | --- |
 | `recon` | запускает ghostrecon, скан текущей цели в формате nmap |
 | `breach` | запускает цепочку sqlhammer -> keyhydra -> shellforge (sqlmap, hydra, msfconsole) |
+| `nmap [флаги] <цель>` | настоящий синтаксис nmap: `-sV -p 22,80 -Pn -T4 -oN file`; работает любой приватный IP, профиль хоста строится из адреса |
+| `sqlmap -u <url>` | `--dbs`, `--dump`, `--batch`, `--level=N`, `--risk=N` |
+| `hydra -l admin -P rockyou.txt ssh://<ip>` | перебор SSH в формате hydra |
+| `msfconsole [-q] [-x "..."]` | интерактивный `msf6 >` (`search`, `use`, `set`, `show options`, `check`, `exploit`, `sessions`) и `meterpreter >`; `-x` выполняет команды через `;` |
+| `ssh [user@]<цель>` | вход на цель после получения доступа, `sudo -i` даёт root |
+| `whois`, `dig`, `nslookup`, `curl -I`, `ping -c 4`, `traceroute`, `nc -zv`, `whatweb` | разведка в реальных форматах, данные из каталога и профиля цели |
+| `arp -a`, `ip route`, `ss -tunap`, `cat /etc/hosts`, `tail -f /var/log/auth.log` | содержимое оболочки: ARP, маршруты, соединения (включая сессию meterpreter), хосты, живой лог |
+| `bot token <TOKEN>` | сохранить токен Telegram-бота, `bot status`, `bot clear`, `bot help` |
 | `web <домен>` | фейковый взлом известного сайта, алиасы `site` и `hack` |
 | `loot` | показать файлы, "добытые" при последнем взломе сайта |
 | `get <файл>` | скачать файл из добычи (пустой exe, фильм, документ .gov) |
@@ -87,7 +97,7 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 | `clear` | очистить экран |
 | `exit` | выйти (в веб-версии перезагружает терминал) |
 
-В веб-терминале также работают `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`, `uname -a`, `date`, `ip a`, `history`, `cat notes.txt`. В консольной версии есть `whoami`, `id`, `pwd`, `hostname`.
+В веб-терминале также работают `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`, `uname -a`, `date`, `ip a`, `ip route`, `route -n`, `arp -a`, `ss -tunap`, `cat /etc/hosts`, `cat notes.txt`, `history`, `tail -f /var/log/auth.log`, `!!`, `!prefix` и автодополнение по Tab. В консольной версии есть `whoami`, `id`, `pwd`, `hostname`, `ls`, `date`, `uname`, `cat /etc/hosts`, `arp -a`, `ip route`, `ss -tunap`, `history`, `!!`, `!prefix`, `tail -f /var/log/auth.log` и Tab-дополнение через readline.
 
 #### Правдоподобные детали
 
@@ -98,6 +108,13 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 - Ввод: команды печатаются с случайной скоростью, иногда с опечаткой и исправлением через backspace (`nmpa` -> `nmap`).
 - Интерфейс веб-версии: верхняя панель в стиле tmux (`CPU`, `RAM`, `NET`, `VPN`, `TARGET`, `PROXY`, мигающий `REC` и часы), цветовые уровни (серый лог, зелёный `[+]`, жёлтый `[!]`, красный `[-]`, синий `[*]`), боковая панель со списком найденных узлов и живым графиком трафика. На узком экране боковая панель скрывается.
 - Повторный взлом: уязвимости и исход `web` для домена считаются по домену и дате. В течение дня `web rockstargames.com` повторяет тот же набор уязвимостей, после 00:00 он меняется. В веб-версии и консоли наборы могут отличаться.
+- Цель влияет на скан: профиль хоста строится из IP (дистрибутив Linux, SSH-баннер, набор открытых портов), поэтому `target 10.10.14.77` даёт другой скан. Для IP вне приватных диапазонов nmap пишет `Host seems down`, а с `-Pn` - все порты `filtered`. Адрес по умолчанию `10.10.14.23` сохраняет прежний набор 22, 25, 80, 443, 3306, 8080.
+- Интерактивные сессии: `msf6 >` (`search`, `use`, `set`, `show options`, `check`, `exploit`, `sessions`, `sessions -i 1`), `meterpreter >` (`sysinfo`, `getuid`, `getsystem`, `ls`, `ps`, `hashdump`, `screenshot`, `download`, `shell`, `background`, `exit`), шелл жертвы и `ssh admin@<цель>` с `sudo -i`.
+- Связность: `status` берёт сервисы из последнего скана, показывает сессию, доступ, добычу и число скачанных файлов. Адреса и данные в `curl`, `dig`, `ping`, `nc` берутся из того же профиля, что и в `web`.
+- Оболочка: `cat /etc/hosts`, `arp -a`, `ip route`, `ss -tunap` с активным соединением, `tail -f /var/log/auth.log` с потоком строк sshd и sudo, `!!` и `!prefix`, автодополнение по Tab (команды, домены, пакеты).
+- `web` дополнительно показывает TXT-записи SPF и DMARC, заголовки ответа (`set-cookie`, HSTS, `x-frame-options`) и TLS-сертификат (`issuer`, `notBefore`, `TLSv1.3`).
+- Состояние веб-терминала хранится в браузере (`localStorage`): цель, история, узлы, добыча, доступ и последний скан переживают перезагрузку страницы. `exit` очищает сессию.
+- Звук: короткие сигналы на успех, ошибку и предупреждение, помимо звука клавиш. В `demo` между этапами пауза 2-4 секунды.
 
 #### Фейковая установка: install
 
@@ -187,11 +204,33 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 
 Важно: команда `web` не делает никаких реальных запросов и не проверяет, существуют ли сайты. Весь вывод строится по каталогу и случайным числам. Единственное обращение в интернет - переход по ссылке на Рикролл, и только когда вы сами нажмёте на неё или введёте `get` для фильма.
 
+#### Telegram-бот: bot
+
+`bot.py` - необязательный Telegram-бот для разработчика. Он не нужен для терминала и не запускается сам: без токена ничего не происходит. Бот работает на ПК или Termux, интернет ему нужен только для связи с Telegram.
+
+Запуск:
+
+1. Создайте бота у `@BotFather` и скопируйте токен.
+2. Сохраните токен: `nullpoint bot token 123456789:AA...` (консоль) или `bot token 123456789:AA...` (веб-терминал, токен останется в этом браузере). Токен хранится в `~/.nullpoint/bot.json` с правами 600 и нигде не печатается полностью.
+3. Запустите: `nullpoint bot run` или `python3 bot.py`. Веб-версия бота не крутит: страница только сохраняет токен, а запускать бота нужно в консоли.
+
+Что умеет бот:
+
+- `/start`: при первом запуске просит выбрать язык inline-кнопками «Русский» или «English», потом показывает приветствие и меню.
+- Inline-кнопки: «Создать», «Суперкомпьютер», «Статус», «Язык / Language», «Помощь». Язык сохраняется для каждого пользователя.
+- «Создать» (`/create`): присылает два сообщения на выбранном языке - как должна выглядеть новая библиотека NULLPOINT (файлы `app.js` и `nullpoint.py`, сид по цели и дню, форматы вывода, новые каталоги, запреты, чек-лист) и готовый промпт для ИИ в `<pre>` с плейсхолдерами `[TOOL_NAME]`, `[THEME]`, `[REAL_TOOL]`, чтобы сгенерировать новый фейковый инструмент.
+- «Суперкомпьютер» (`/rig`): конструктор выдуманного удалённого суперкомпьютера. Категории: потребительские (от GeForce 256, 8800 GTX и GTX 480 до RTX 5090, RTX PRO 6000 Blackwell и DGX Spark), дата-центр (V100, A100, H100, H200, B200, B300, GB300, Rubin VR200, Rubin CPX), AMD и Intel (Radeon HD 5870, RX 580, RX 9070 XT, Instinct MI300X, MI355X, MI455X, Gaudi 3, Arc B580) и ИИ-чипы (Google TPU v7 Ironwood и TPU 8i, AWS Trainium3 и Inferentia2, Cerebras WSE-3 и WSE-3T, SambaNova SN40L и SN50, GroqChip, NVIDIA Groq 3 LPU, Tenstorrent Blackhole, Microsoft Maia 300). Кнопка модели добавляет экземпляр, «Убрать последний» и «Сбросить» правят сборку. Сводка показывает кодовое имя, состав, память, пропускную способность, мощность, цену, производительность и выдуманную строку подключения. Цифры приблизительные, это демо-сборка, а не реальная заявка.
+- `/status`, `/lang`, `/help`, `/menu`, текстовые «создать» и «суперкомпьютер».
+- `/cancel` и неизвестные команды получают подсказку.
+
+Проверить логику без сети: `python3 bot.py --selftest` (выводит `selftest ok`).
+
 #### Горячие клавиши веб-терминала
 
 - `Ctrl+C` - прервать выполняющуюся команду
 - `Ctrl+L` - очистить экран
 - `Ctrl+U` - стереть введённую строку
+- `Tab` - автодополнение команд, доменов и пакетов
 - стрелки вверх и вниз - история команд
 - двойной клик по заголовку окна - полноэкранный режим
 - кнопка `sound` в заголовке - включить или выключить звук клавиш
@@ -209,6 +248,7 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 - `style.css` - оформление веб-терминала
 - `app.js` - логика веб-терминала: загрузка, оболочка, утилиты, target, web, install, верхняя панель, боковая панель с узлами и графиком трафика, звук, ввод с телефона
 - `nullpoint.py` - консольная версия для Termux и ПК
+- `bot.py` - необязательный Telegram-бот: выбор языка, меню на inline-кнопках, инструкция и промпт для ИИ, конструктор суперкомпьютера
 - `install.sh` - установщик с определением платформы и автоскачиванием
 - `README.md` - этот файл
 
@@ -226,11 +266,17 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 - `PROXY_CHAIN` - цепочка прокси-хопов (IP, страна, город, ASN)
 - `MAC_VENDORS` - префиксы MAC-адресов и производители
 - `APT_PKGS`, `APT_DEFAULT` - список пакетов для фейкового `install` и набор по умолчанию
+- `HOST_DISTROS`, `HOST_SVC_POOL` - профили хостов для скана: дистрибутивы и сервисы
 
 В начале `nullpoint.py`:
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - то же самое для консольной версии
 - `TUN_IP`, `WG_IP`, `PROXY_CHAIN`, `MAC_VENDORS`, `APT_PKGS`, `APT_DEFAULT` - те же константы
+
+В `bot.py`:
+
+- `GPU_CATALOG` - каталог моделей для сборки суперкомпьютера (названия, память, пропускная способность, мощность, цена, производительность)
+- `SPEC_RU`, `SPEC_EN`, `PROMPT_RU`, `PROMPT_EN` - инструкция по библиотеке и промпт для ИИ на двух языках
 
 Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe`, `cmdWeb` и `cmdInstall` в `app.js` и в `cmd_recon`, `cmd_breach`, `cmd_wipe`, `cmd_web` и `cmd_install` в `nullpoint.py`. Каталог сайтов для `web` и файлы добычи лежат в `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` и `GOV_FILES` в `app.js` и в `nullpoint.py`, ссылка на Рикролл - в `RICKROLL`. Списки уязвимостей находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. Какой набор уязвимостей выпадет, решает `mulberry32(hashStr('scan:' + domain + ':' + dayKey()))` в `app.js` и `random.Random(hash_str('scan:' + domain + ':' + day_key()))` в `nullpoint.py`; если заменить `dayKey()` на константу, набор перестанет меняться по дням. В `install.sh` можно поменять `REPO` на свой репозиторий.
 
@@ -239,6 +285,8 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 - Проект ничего не взламывает и не может навредить.
 - Вывод nmap, sqlmap, hydra, msfconsole и apt-get - это стилизация. Реальные инструменты не запускаются, пакеты не устанавливаются, хеши и пароли сгенерированы.
 - Команда `web` не отправляет запросов в интернет, даже если указан реальный сайт. Ссылка на Рикролл открывается только по вашему клику или после команды `get` для фильма.
+- `bot.py` выходит в интернет (в Telegram) только когда вы сами запустили его со своим токеном. Веб-терминал в сеть не ходит и токен никуда не отправляет.
+- «Суперкомпьютер» в боте - выдуманная сборка: названия моделей реальные, а цены, мощность, производительность и строка подключения - демо-оценки.
 - Не выдавайте проект за настоящее средство атаки и не используйте, чтобы пугать людей.
 - Если показываете терминал другим, помните: цель, сайты и все данные придуманы.
 
@@ -261,6 +309,8 @@ One set of seven fake utilities with realistic names, a target command and a fak
 - web (aliases site, hack) - fake website hack by domain: works with a large catalog of known sites (game and movie studios, government sites of many countries, big services, banks, shops, social networks), shows fictional DNS, whois, server and tech, "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and lists the "loot" in `/root/loot`. The vulnerability set and outcome are fixed per day: a repeat hack on the same day gives the same result, and after 00:00 it rotates
 - install (aliases apt, apt-get, deps, pkg) - fake install of real tools (nmap, hydra, sqlmap, metasploit-framework, proxychains4, gobuster, ffuf, nuclei and more) with plausible apt-get output. Nothing is downloaded or installed
 - target - change the target right in the terminal, no file edits needed
+- real tool commands (`nmap`, `sqlmap`, `hydra`, `msfconsole`, `ssh`) with flags and interactive modes: `msf6 >`, `meterpreter >`, a victim shell and an SSH session, plus recon commands `whois`, `dig`, `nslookup`, `curl -I`, `ping`, `traceroute`, `nc`, `whatweb`
+- `bot.py` - optional Telegram bot for developers: `/start` with language choice, inline buttons, a "Create" flow with NULLPOINT library instructions and an AI prompt, and a builder for a fictional remote supercomputer made of real GPUs and AI chips
 
 None of the tools touch a real system. It is a simulation for the viewer.
 
@@ -313,6 +363,14 @@ The commands are the same in the web terminal and in `nullpoint.py`:
 | --- | --- |
 | `recon` | run ghostrecon, scan the current target in nmap format |
 | `breach` | run the chain sqlhammer -> keyhydra -> shellforge (sqlmap, hydra, msfconsole) |
+| `nmap [flags] <target>` | real nmap syntax: `-sV -p 22,80 -Pn -T4 -oN file`; any private IP works, the host profile is derived from the address |
+| `sqlmap -u <url>` | `--dbs`, `--dump`, `--batch`, `--level=N`, `--risk=N` |
+| `hydra -l admin -P rockyou.txt ssh://<ip>` | SSH brute force in hydra format |
+| `msfconsole [-q] [-x "..."]` | interactive `msf6 >` (`search`, `use`, `set`, `show options`, `check`, `exploit`, `sessions`) and `meterpreter >`; `-x` runs commands separated by `;` |
+| `ssh [user@]<target>` | log in to the target after access is gained, `sudo -i` gives root |
+| `whois`, `dig`, `nslookup`, `curl -I`, `ping -c 4`, `traceroute`, `nc -zv`, `whatweb` | recon in real formats, data from the catalog and the target profile |
+| `arp -a`, `ip route`, `ss -tunap`, `cat /etc/hosts`, `tail -f /var/log/auth.log` | shell details: ARP, routes, connections (including the meterpreter session), hosts, live log |
+| `bot token <TOKEN>` | save a Telegram bot token, `bot status`, `bot clear`, `bot help` |
 | `web <domain>` | fake hack of a known website, aliases `site` and `hack` |
 | `loot` | list files from the last website hack |
 | `get <file>` | download a loot file (empty exe, movie, .gov document) |
@@ -325,7 +383,7 @@ The commands are the same in the web terminal and in `nullpoint.py`:
 | `clear` | clear the screen |
 | `exit` | log out (reloads the terminal in the web version) |
 
-The web terminal also supports `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`, `uname -a`, `date`, `ip a`, `history`, `cat notes.txt`. The console version supports `whoami`, `id`, `pwd`, `hostname`.
+The web terminal also supports `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`, `uname -a`, `date`, `ip a`, `ip route`, `route -n`, `arp -a`, `ss -tunap`, `cat /etc/hosts`, `cat notes.txt`, `history`, `tail -f /var/log/auth.log`, `!!`, `!prefix` and Tab completion. The console version supports `whoami`, `id`, `pwd`, `hostname`, `ls`, `date`, `uname`, `cat /etc/hosts`, `arp -a`, `ip route`, `ss -tunap`, `history`, `!!`, `!prefix`, `tail -f /var/log/auth.log` and Tab completion through readline.
 
 #### Realistic details
 
@@ -336,6 +394,13 @@ The web terminal also supports `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`
 - Input: commands are typed at random speed, sometimes with a typo fixed by backspace (`nmpa` -> `nmap`).
 - Web interface: a tmux-style top bar (`CPU`, `RAM`, `NET`, `VPN`, `TARGET`, `PROXY`, blinking `REC` and a clock), semantic colors (grey log, green `[+]`, yellow `[!]`, red `[-]`, blue `[*]`), a side panel with discovered nodes and a live traffic graph. On narrow screens the side panel hides.
 - Repeat hack: `web` vulnerability set and outcome are derived from the domain and the date. During one day `web rockstargames.com` repeats the same vulnerabilities, and after 00:00 they rotate. The web version and the console version may show different sets.
+- The target changes the scan: the host profile is derived from the IP (Linux distro, SSH banner, open port set), so `target 10.10.14.77` gives a different scan. For IPs outside private ranges nmap prints `Host seems down`, and with `-Pn` all ports are `filtered`. The default address `10.10.14.23` keeps the old set 22, 25, 80, 443, 3306, 8080.
+- Interactive sessions: `msf6 >` (`search`, `use`, `set`, `show options`, `check`, `exploit`, `sessions`, `sessions -i 1`), `meterpreter >` (`sysinfo`, `getuid`, `getsystem`, `ls`, `ps`, `hashdump`, `screenshot`, `download`, `shell`, `background`, `exit`), a victim shell and `ssh admin@<target>` with `sudo -i`.
+- Connected state: `status` takes services from the last scan and shows the session, access, loot and the number of downloaded files. Addresses and data in `curl`, `dig`, `ping`, `nc` come from the same profile as in `web`.
+- Shell: `cat /etc/hosts`, `arp -a`, `ip route`, `ss -tunap` with the active connection, `tail -f /var/log/auth.log` with a stream of sshd and sudo lines, `!!` and `!prefix`, Tab completion (commands, domains, packages).
+- `web` also shows SPF and DMARC TXT records, response headers (`set-cookie`, HSTS, `x-frame-options`) and the TLS certificate (`issuer`, `notBefore`, `TLSv1.3`).
+- Web terminal state is kept in the browser (`localStorage`): target, history, nodes, loot, access and the last scan survive a page reload. `exit` clears the session.
+- Sound: short cues on success, error and warning, in addition to key clicks. In `demo` there is a 2-4 second pause between stages.
 
 #### Fake install: install
 
@@ -425,11 +490,33 @@ The site profile (IP, registrar, server, tech) is always the same for one domain
 
 Important: the `web` command makes no real requests and does not check whether sites exist. All output comes from the catalog and random numbers. The only internet link is the Rickroll, and it opens only when you click it or run `get` for a movie.
 
+#### Telegram bot: bot
+
+`bot.py` is an optional Telegram bot for developers. The terminal does not need it and it never starts by itself: without a token nothing happens. The bot runs on a PC or in Termux and needs internet only to talk to Telegram.
+
+Start:
+
+1. Create a bot with `@BotFather` and copy the token.
+2. Save the token: `nullpoint bot token 123456789:AA...` (console) or `bot token 123456789:AA...` (web terminal, the token stays in this browser). The token is stored in `~/.nullpoint/bot.json` with mode 600 and is never printed in full.
+3. Start it: `nullpoint bot run` or `python3 bot.py`. The web page does not keep the bot running: it only saves the token, and the bot must be started in the console.
+
+What the bot does:
+
+- `/start`: on first run it asks for a language with inline buttons "Русский" or "English", then shows a greeting and the menu.
+- Inline buttons: "Create", "Supercomputer", "Status", "Language", "Help". The language is saved per user.
+- "Create" (`/create`): sends two messages in the chosen language - how a new NULLPOINT library should look (`app.js` and `nullpoint.py`, seed by target and day, output formats, new catalogs, rules, checklist) and a ready AI prompt in `<pre>` with `[TOOL_NAME]`, `[THEME]`, `[REAL_TOOL]` placeholders to generate a new fake tool.
+- "Supercomputer" (`/rig`): a builder for a fictional remote supercomputer. Categories: consumer (GeForce 256, 8800 GTX and GTX 480 through RTX 5090, RTX PRO 6000 Blackwell and DGX Spark), datacenter (V100, A100, H100, H200, B200, B300, GB300, Rubin VR200, Rubin CPX), AMD and Intel (Radeon HD 5870, RX 580, RX 9070 XT, Instinct MI300X, MI355X, MI455X, Gaudi 3, Arc B580) and AI chips (Google TPU v7 Ironwood and TPU 8i, AWS Trainium3 and Inferentia2, Cerebras WSE-3 and WSE-3T, SambaNova SN40L and SN50, GroqChip, NVIDIA Groq 3 LPU, Tenstorrent Blackhole, Microsoft Maia 300). A model button adds one unit, "Remove last" and "Reset" edit the build. The summary shows a code name, parts list, memory, bandwidth, power, price, performance and a fictional connection string. The numbers are approximate and the build is a demo, not a real quote.
+- `/status`, `/lang`, `/help`, `/menu`, and the plain words "create" and "supercomputer".
+- `/cancel` and unknown commands get a hint.
+
+Check the logic offline: `python3 bot.py --selftest` (prints `selftest ok`).
+
 #### Web terminal hotkeys
 
 - `Ctrl+C` - abort the running command
 - `Ctrl+L` - clear the screen
 - `Ctrl+U` - erase the current input line
+- `Tab` - complete commands, domains and packages
 - up and down arrows - command history
 - double click on the title bar - fullscreen
 - `sound` button in the title bar - toggle key sounds
@@ -447,6 +534,7 @@ Important: the `web` command makes no real requests and does not check whether s
 - `style.css` - web terminal styling
 - `app.js` - web terminal logic: boot, shell, tools, target, web, install, top bar, side panel with nodes and traffic graph, sound, phone input
 - `nullpoint.py` - console version for Termux and PC
+- `bot.py` - optional Telegram bot: language choice, inline menu, library instructions and AI prompt, supercomputer builder
 - `install.sh` - installer with platform detection and auto download
 - `README.md` - this file
 
@@ -464,11 +552,17 @@ At the top of `app.js`:
 - `PROXY_CHAIN` - proxy hop chain (IP, country, city, ASN)
 - `MAC_VENDORS` - MAC prefixes and vendors
 - `APT_PKGS`, `APT_DEFAULT` - package list for the fake `install` and the default set
+- `HOST_DISTROS`, `HOST_SVC_POOL` - host profiles for scans: distros and services
 
 At the top of `nullpoint.py`:
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - the same for the console version
 - `TUN_IP`, `WG_IP`, `PROXY_CHAIN`, `MAC_VENDORS`, `APT_PKGS`, `APT_DEFAULT` - the same constants
+
+In `bot.py`:
+
+- `GPU_CATALOG` - model catalog for the supercomputer builder (names, memory, bandwidth, power, price, performance)
+- `SPEC_RU`, `SPEC_EN`, `PROMPT_RU`, `PROMPT_EN` - library instructions and the AI prompt in two languages
 
 The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe`, `cmdWeb` and `cmdInstall` in `app.js` and in `cmd_recon`, `cmd_breach`, `cmd_wipe`, `cmd_web` and `cmd_install` in `nullpoint.py`. The site catalog for `web` and the loot files are `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` and `GOV_FILES` in `app.js` and `nullpoint.py`, and the Rickroll link is `RICKROLL`. The vulnerability lists are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. Which set of vulnerabilities appears is decided by `mulberry32(hashStr('scan:' + domain + ':' + dayKey()))` in `app.js` and `random.Random(hash_str('scan:' + domain + ':' + day_key()))` in `nullpoint.py`; replace `dayKey()` with a constant to stop the daily rotation. In `install.sh` you can change `REPO` to your own repository.
 
@@ -477,5 +571,7 @@ The target also changes at runtime with the `target` command. Output text lives 
 - The project does not hack anything and cannot cause harm.
 - The nmap, sqlmap, hydra, msfconsole and apt-get output is styling only. Real tools are not run, packages are not installed, hashes and passwords are generated.
 - The `web` command sends no requests to the internet, even if you type a real website. The Rickroll link opens only when you click it or run `get` for a movie.
+- `bot.py` goes online (to Telegram) only when you start it yourself with your own token. The web terminal makes no network requests and does not send the token anywhere.
+- The bot's "Supercomputer" is a fictional build: model names are real, but prices, power, performance and the connection string are demo estimates.
 - Do not present the project as a real attack tool and do not use it to scare people.
 - When you show the terminal to someone, remember: the target, the websites and all data are fictional.

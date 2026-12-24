@@ -58,7 +58,7 @@ const APT_PKGS = {
   'python3-pip': ['24.0+dfsg-1', '1,486 kB', 'python3-pip'],
 };
 const APT_DEFAULT = ['nmap', 'hydra', 'sqlmap', 'metasploit-framework', 'proxychains4', 'tor', 'gobuster', 'ffuf', 'whatweb', 'nikto', 'john', 'hashcat'];
-const KNOWN_CMDS = new Set(['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'demo', 'wipe', 'target', 'status', 'opstat', 'install', 'apt', 'deps', 'pkg']);
+const KNOWN_CMDS = new Set(['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'demo', 'wipe', 'target', 'status', 'opstat', 'install', 'apt', 'apt-get', 'deps', 'pkg', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'ssh', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ss', 'tail', 'bot', 'loot', 'get', 'history']);
 
 function hex2(n) {
   return Number(n).toString(16).toUpperCase().padStart(2, '0');
@@ -2128,6 +2128,11 @@ const state = {
   target: { ip: DEFAULT_TARGET_IP, host: DEFAULT_TARGET_HOST },
   loot: null,
   nodes: [],
+  mode: null,
+  sessions: [],
+  cred: null,
+  lastScan: null,
+  downloaded: [],
   cpu: 23,
   ram: 1.8,
 };
@@ -2307,6 +2312,7 @@ function showPrompt() {
     kbd.value = '';
     mobileBase = '';
   }
+  applyPrompt();
   live.classList.remove('hidden');
   scrollBottom();
 }
@@ -2384,8 +2390,8 @@ function updateInput() {
 }
 
 function submitInput() {
-  const raw = state.buffer;
-  const cmd = raw.trim();
+  let raw = state.buffer;
+  let cmd = raw.trim();
   state.buffer = '';
   typedEl.textContent = '';
   hidePrompt();
@@ -2393,7 +2399,49 @@ function submitInput() {
     showPrompt();
     return;
   }
-  state.history.push(cmd);
+  if (cmd === '!!' || /^![^!\s]+$/.test(cmd)) {
+    const needle = cmd === '!!' ? '' : cmd.slice(1);
+    let hit = null;
+    for (let i = state.history.length - 1; i >= 0; i--) {
+      if (!needle || state.history[i].startsWith(needle)) {
+        hit = state.history[i];
+        break;
+      }
+    }
+    if (!hit) {
+      line(`zsh: event not found: ${esc(needle)}`);
+      showPrompt();
+      return;
+    }
+    line(KALI.first);
+    line(KALI.sign + esc(hit));
+    runCommand(hit.trim());
+    return;
+  }
+  state.history.push(raw);
+  state.histIdx = state.history.length;
+  saveSession();
+  if (state.mode) {
+    state.busy = true;
+    const token = ++state.token;
+    const ctx = makeCtx(token);
+    const spec = promptSpec();
+    line(spec.sign + esc(raw));
+    (async () => {
+      try {
+        await handleModeInput(ctx, raw);
+      } catch (e) {
+        if (!(e instanceof AbortError)) console.error(e);
+      } finally {
+        if (token === state.token) {
+          state.busy = false;
+          showPrompt();
+          saveSession();
+        }
+      }
+    })();
+    return;
+  }
   const first = cmd.split(/\s+/)[0];
   if (KNOWN_CMDS.has(first) && raw.length >= 4 && Math.random() < 0.5) {
     state.busy = true;
@@ -2421,6 +2469,7 @@ function submitInput() {
 function runCommand(cmd) {
   const first = cmd.split(/\s+/)[0];
   const rest = cmd.slice(first.length).trim();
+  if (runRealCommand(first, rest)) return;
 
   switch (first) {
     case 'clear':
@@ -2491,6 +2540,7 @@ function runCommand(cmd) {
     case 'exit':
     case 'logout':
       state.busy = true;
+      try { localStorage.removeItem(SESSION_KEY); } catch (e) {}
       line('logout');
       setTimeout(() => location.reload(), 700);
       return;
@@ -2545,7 +2595,21 @@ function printHelp() {
   line('  <c>clear</c>              clear the terminal');
   line('  <c>help</c>               this list');
   blank();
-  line('<d>keys: Ctrl+C abort  Ctrl+L clear  double-click title bar fullscreen</d>');
+  line('<d>real tools (simulated, English output)</d>');
+  line('  <c>nmap</c> [opts] &lt;target&gt;       real flags: -sV -sC -p- -p 22,80 -Pn -T4 -oN file -h');
+  line('  <c>sqlmap</c> -u &lt;url&gt; [--dbs|--dump]');
+  line('  <c>hydra</c> -l &lt;user&gt; -P &lt;list&gt; ssh://&lt;host&gt;');
+  line('  <c>msfconsole</c> [-q] [-x &quot;use ...; set ...; exploit&quot;]  <d>(interactive msf6 &gt; and meterpreter &gt;)</d>');
+  line('  <c>ssh</c> admin@&lt;target&gt;     shell on the target after access is gained');
+  line('  <c>whois</c> | <c>dig</c> | <c>nslookup</c> | <c>curl -I</c> | <c>ping -c 4</c> | <c>traceroute</c> | <c>nc -zv</c> | <c>whatweb</c>');
+  line('  <c>arp -a</c> | <c>ip route</c> | <c>ss -tunap</c> | <c>cat /etc/hosts</c> | <c>tail -f /var/log/auth.log</c>');
+  line('  <c>history</c> | <c>!!</c> | <c>!prefix</c>   repeat commands, Tab completes names and domains');
+  blank();
+  line('<d>telegram bot</d>');
+  line('  <c>bot token</c> &lt;TOKEN&gt;   save a @BotFather token, then run <c>nullpoint bot run</c> on PC or Termux');
+  line('  <c>bot status</c> | <c>bot clear</c> | <c>bot help</c>');
+  blank();
+  line('<d>keys: Ctrl+C abort  Ctrl+L clear  Tab complete  double-click title bar fullscreen</d>');
 }
 
 function printLs(rest) {
@@ -2625,6 +2689,11 @@ function printTarget(rest) {
   state.target.host = host;
   state.pwned = false;
   state.wiped = false;
+  state.cred = null;
+  state.sessions = [];
+  state.lastScan = null;
+  state.mode = null;
+  saveSession();
   line(`<g>[+]</g> target updated: ${ip}  (${host})`);
   refreshStatus();
 }
@@ -2692,6 +2761,10 @@ async function printBanner(ctx, text = 'ACCESS GRANTED') {
 }
 
 async function cmdRecon(ctx) {
+  return reconRun(ctx);
+}
+
+async function cmdReconLegacy(ctx) {
   const ip = state.target.ip;
   const host = state.target.host;
   const rng = mulberry32(hashStr('recon:' + ip + ':' + dayKey()));
@@ -2811,6 +2884,8 @@ async function cmdInstall(ctx, raw) {
   if (missing.length) {
     for (const name of missing) {
       line(`<r>E: Unable to locate package ${esc(name)}</r>`);
+      const near = closestPkg(name);
+      if (near) line(`<d>[!] did you mean: ${esc(near)} ?</d>`);
       await ctx.wait(120 + Math.random() * 120);
     }
     if (!pkgs.length) return;
@@ -2862,6 +2937,7 @@ async function cmdInstall(ctx, raw) {
   await ctx.wait(220 + Math.random() * 240);
   line(`<g>[+]</g> installed: ${pkgs.join(', ')}`);
   line('<d>note: this is a simulation, no packages were installed</d>');
+  cue('ok');
   blank();
 }
 
@@ -3123,7 +3199,9 @@ async function cmdBreach(ctx) {
     if (el < 2600) p = (el / 2600) * 0.98;
     else if (el < 4300) p = 0.98 + Math.sin(el / 70) * 0.0012;
     else p = Math.min(1, 0.98 + ((el - 4300) / 500) * 0.02);
-    dlRow.innerHTML = `<b>[*]</b> Downloaded ${(LOOT_MIB * p).toFixed(2)} MiB of 1.20 GiB (${(p * 100).toFixed(1)}%)${el >= 2600 && el < 4300 ? ' <d>retrying chunk 19482...</d>' : ''}`;
+    const rate = LOOT_MIB * p / Math.max(0.25, el / 1000);
+    const eta = Math.max(0, Math.ceil((4500 - el) / 1000));
+    dlRow.innerHTML = `<b>[*]</b> Downloaded ${(LOOT_MIB * p).toFixed(2)} MiB of 1.20 GiB (${(p * 100).toFixed(1)}%)  ${rate.toFixed(1)} MB/s  eta 0:0${Math.min(9, eta)}${el >= 2600 && el < 4300 ? '  <d>retrying chunk 19482...</d>' : ''}`;
     scrollBottom();
     if (performance.now() - lastTick > 160) {
       click(0.02, 0.65);
@@ -3203,15 +3281,16 @@ async function cmdWipe(ctx) {
   line(`<w>[blackout]</w> 13 artifacts erased, 74.9 MB overwritten, 0 errors, ${nowTime()}`);
   state.wiped = true;
   state.history.length = 0;
+  saveSession();
   blank();
   await ctx.wait(350);
 }
 
 async function cmdDemo(ctx) {
   await cmdRecon(ctx);
-  await ctx.wait(650 + Math.random() * 550);
+  await ctx.wait(2400 + Math.random() * 1400);
   await cmdBreach(ctx);
-  await ctx.wait(550 + Math.random() * 450);
+  await ctx.wait(2000 + Math.random() * 1200);
   await cmdWipe(ctx);
 }
 
@@ -3376,6 +3455,8 @@ async function cmdWeb(ctx, rawSite) {
   line(`    AAAA   ${ipv6}`);
   line(`    NS     ${ns1}, ${ns2}`);
   line(`    MX     mail.${domain} (10)`);
+  line(`    TXT    "v=spf1 include:_spf.${domain} ~all"`);
+  line(`    TXT    "v=DMARC1; p=quarantine; rua=mailto:dmarc@${domain}"`);
   await ctx.wait(280 + Math.random() * 320);
   line(`<b>[${nowTimeMs()}]</b> whois: registrar ${registrar} | created ${year}-${month}-${day} | expires ${expYear}-${month}-${day}`);
   await ctx.wait(320 + Math.random() * 280);
@@ -3384,6 +3465,10 @@ async function cmdWeb(ctx, rawSite) {
   line(`    server: ${server}`);
   line(`    x-powered-by: ${powered}`);
   line(`    title: ${title}`);
+  line(`    set-cookie: PHPSESSID=${slug.slice(0, 8)}${randChars(mulberry32(hashStr('sid:' + domain + dayKey())), '0123456789abcdef', 24)}; path=/; secure; HttpOnly`);
+  line('    strict-transport-security: max-age=31536000; includeSubDomains');
+  line('    x-frame-options: SAMEORIGIN');
+  line(`<b>[${nowTimeMs()}]</b> tls: subject=CN = *.${domain} | issuer=C = US, O = Let's Encrypt, CN = R11 | notBefore=${expYear - 1}-${month}-${day} 00:00:00 UTC | notAfter=${expYear}-${month}-${day} 23:59:59 UTC | TLSv1.3 TLS_AES_256_GCM_SHA384`);
   await ctx.wait(260 + Math.random() * 260);
   line(`<b>[${nowTimeMs()}]</b> crawling: robots.txt (200), sitemap.xml (200), /login (200), /admin (302), /.git/config (403)`);
   await ctx.wait(280 + Math.random() * 300);
@@ -3555,11 +3640,27 @@ async function cmdStatus(ctx) {
   line('<c>opstat 2.0</c> - operation summary');
   await ctx.wait(180);
   line(`  target    ${state.target.ip}  (${state.target.host})`);
-  line('  services  22, 25, 80, 443, 3306, 8080');
+  let services = '<d>none (run recon)</d>';
+  if (state.lastScan) {
+    if (state.lastScan.down) services = '<y>unreachable</y> (host seems down)';
+    else services = state.lastScan.ports.length ? state.lastScan.ports.join(', ') : '<d>none (all filtered)</d>';
+  }
+  line(`  services  ${services}`);
   line(`  tunnel    tun0 ${TUN_IP} (wg0 ${WG_IP}) -&gt; ${PROXY_CHAIN.length} proxy hops (${PROXY_CHAIN.map((h) => h.cc).join('/')})`);
   line('  vector    sqlhammer -&gt; keyhydra -&gt; shellforge');
-  line(`  access    ${state.pwned ? '<g>root (uid=0)</g>' : '<d>none</d>'}`);
-  line(`  loot      ${state.loot && state.loot.items ? `/root/loot/${state.loot.items.length} files (${state.loot.domain})` : state.pwned ? '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB' : '<d>none</d>'}`);
+  let session = '<d>none</d>';
+  if (state.sessions.length) session = `meterpreter ${state.sessions[0].id} (${state.sessions[0].ip}:${state.sessions[0].port})`;
+  else if (state.mode && state.mode.type === 'ssh') session = `ssh ${state.mode.user}@${state.mode.host}`;
+  line(`  session   ${session}`);
+  let access = '<d>none</d>';
+  if (state.pwned) access = '<g>root (uid=0)</g>';
+  else if (state.cred) access = `<y>credentials only</y> (${esc(state.cred.user)})`;
+  line(`  access    ${access}`);
+  let loot = '<d>none</d>';
+  if (state.loot && state.loot.items) loot = `/root/loot/${state.loot.items.length} files (${state.loot.domain})`;
+  else if (state.pwned) loot = '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB';
+  if (state.downloaded.length) loot += `  |  ${state.downloaded.length} downloaded`;
+  line(`  loot      ${loot}`);
   line(`  traces    ${state.wiped ? '<g>clean</g>' : state.pwned ? '<y>exposed</y>' : '<d>n/a</d>'}`);
   await ctx.wait(150);
   blank();
@@ -3667,6 +3768,7 @@ document.addEventListener('keydown', (e) => {
   }
   if (e.key === 'Tab') {
     e.preventDefault();
+    completeInput();
     return;
   }
   if (e.key === 'ArrowUp') {
@@ -3840,6 +3942,2219 @@ function tickTraffic() {
   draw(traffic.rx, '#3ddc5a');
 }
 
+const SESSION_KEY = 'nullpoint_session_v1';
+const BOT_KEY = 'nullpoint_bot_token';
+const TOKEN_RE = /^\d{6,12}:[A-Za-z0-9_-]{30,}$/;
+const REAL_CMDS = ['recon', 'breach', 'web', 'loot', 'get', 'install', 'wipe', 'demo', 'target', 'status', 'clear', 'exit', 'help', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ip', 'ss', 'cat', 'tail', 'history', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'ssh', 'bot', 'whoami', 'id', 'pwd', 'hostname', 'uname', 'ls', 'date', 'logout'];
+
+function cue(kind) {
+  if (!state.soundOn || !audioUnlocked) return;
+  const ctx = ensureAudio();
+  if (!ctx) return;
+  if (ctx.state === 'suspended') ctx.resume();
+  const tones = { ok: [880, 1320], err: [220, 165], warn: [660, 660] };
+  const pair = tones[kind] || tones.ok;
+  pair.forEach((freq, i) => {
+    const osc = ctx.createOscillator();
+    const gain = ctx.createGain();
+    osc.type = kind === 'err' ? 'sawtooth' : 'sine';
+    osc.frequency.value = freq;
+    const t0 = ctx.currentTime + i * 0.09;
+    gain.gain.setValueAtTime(0.0001, t0);
+    gain.gain.exponentialRampToValueAtTime(kind === 'warn' ? 0.035 : 0.05, t0 + 0.012);
+    gain.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.085);
+    osc.connect(gain);
+    gain.connect(ctx.destination);
+    osc.start(t0);
+    osc.stop(t0 + 0.1);
+  });
+}
+
+function saveSession() {
+  try {
+    localStorage.setItem(SESSION_KEY, JSON.stringify({
+      v: 1,
+      target: state.target,
+      pwned: state.pwned,
+      wiped: state.wiped,
+      cred: state.cred,
+      lastScan: state.lastScan,
+      sessions: state.sessions,
+      loot: state.loot,
+      nodes: state.nodes,
+      downloaded: state.downloaded,
+      history: state.history.slice(-200),
+    }));
+  } catch (e) {}
+}
+
+function loadSession() {
+  try {
+    const raw = localStorage.getItem(SESSION_KEY);
+    if (!raw) return;
+    const d = JSON.parse(raw);
+    if (!d || d.v !== 1) return;
+    if (d.target && isIPv4(d.target.ip) && /^[a-zA-Z0-9][a-zA-Z0-9.-]{0,62}$/.test(d.target.host || '')) state.target = { ip: d.target.ip, host: d.target.host };
+    state.pwned = !!d.pwned;
+    state.wiped = !!d.wiped;
+    state.cred = d.cred && typeof d.cred === 'object' && d.cred.user ? d.cred : null;
+    state.lastScan = d.lastScan && typeof d.lastScan === 'object' ? d.lastScan : null;
+    state.sessions = Array.isArray(d.sessions) ? d.sessions : [];
+    state.loot = d.loot && Array.isArray(d.loot.items) ? d.loot : null;
+    state.nodes = Array.isArray(d.nodes) ? d.nodes.filter((n) => n && n.ip) : [];
+    state.downloaded = Array.isArray(d.downloaded) ? d.downloaded : [];
+    state.history = Array.isArray(d.history) ? d.history.filter((h) => typeof h === 'string').slice(-200) : [];
+    state.histIdx = state.history.length;
+  } catch (e) {}
+}
+
+function promptSpec() {
+  const m = state.mode;
+  if (!m) return { first: KALI.first, sign: KALI.sign };
+  if (m.type === 'msf') {
+    const base = m.module ? m.module.split('/')[0] + '(' + m.module.split('/').slice(1).join('/') + ')' : '';
+    const label = m.module ? `msf6 ${base}` : 'msf6';
+    return { first: null, sign: `<span class="ps">${esc(label)} &gt;</span> ` };
+  }
+  if (m.type === 'meterpreter') return { first: null, sign: '<span class="ps">meterpreter &gt;</span> ' };
+  if (m.type === 'sh') return { first: null, sign: `<span class="gp">${m.root ? 'root' : 'www-data'}@${esc(state.target.host)}</span>:<span class="gp2">${m.root ? '~' : '/var/www/html'}</span><span class="ps">${m.root ? '#' : '$'}</span> ` };
+  if (m.type === 'ssh') return { first: null, sign: `<span class="gp">${m.root ? 'root' : esc(m.user || 'admin')}@${esc(state.target.host)}</span>:<span class="gp2">~</span><span class="ps">${m.root ? '#' : '$'}</span> ` };
+  return { first: KALI.first, sign: KALI.sign };
+}
+
+function applyPrompt() {
+  const spec = promptSpec();
+  const first = document.getElementById('pr-first');
+  const sign = document.getElementById('pr-sign');
+  if (first) first.style.display = spec.first ? '' : 'none';
+  if (sign) sign.innerHTML = spec.sign;
+}
+
+function isPrivateIp(ip) {
+  const p = ip.split('.').map(Number);
+  if (p[0] === 10) return true;
+  if (p[0] === 172 && p[1] >= 16 && p[1] <= 31) return true;
+  if (p[0] === 192 && p[1] === 168) return true;
+  if (p[0] === 127) return true;
+  return false;
+}
+
+const HOST_DISTROS = [
+  { name: 'Ubuntu 22.04 (jammy)', ssh: 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6 (Ubuntu Linux; protocol 2.0)', web: 'nginx 1.18.0 (Ubuntu)', kernel: '5.15.0-91-generic', osdet: 'Linux 5.15 - 6.1', osline: 'Ubuntu 22.04.5 LTS' },
+  { name: 'Ubuntu 20.04 (focal)', ssh: 'OpenSSH 8.2p1 Ubuntu 4ubuntu0.11 (Ubuntu Linux; protocol 2.0)', web: 'nginx 1.18.0 (Ubuntu)', kernel: '5.4.0-150-generic', osdet: 'Linux 5.4', osline: 'Ubuntu 20.04.6 LTS' },
+  { name: 'Ubuntu 24.04 (noble)', ssh: 'OpenSSH 9.6p1 Ubuntu 3ubuntu13.5 (Ubuntu Linux; protocol 2.0)', web: 'nginx 1.24.0 (Ubuntu)', kernel: '6.8.0-45-generic', osdet: 'Linux 6.8', osline: 'Ubuntu 24.04.1 LTS' },
+  { name: 'Debian GNU/Linux 12 (bookworm)', ssh: 'OpenSSH 9.2p1 Debian 2+deb12u2 (protocol 2.0)', web: 'nginx 1.22.1', kernel: '6.1.0-18-amd64', osdet: 'Linux 6.1', osline: 'Debian GNU/Linux 12' },
+  { name: 'Debian GNU/Linux 11 (bullseye)', ssh: 'OpenSSH 8.4p1 Debian 5+deb11u3 (protocol 2.0)', web: 'nginx 1.18.0', kernel: '5.10.0-28-amd64', osdet: 'Linux 5.10', osline: 'Debian GNU/Linux 11' },
+];
+
+const HOST_SVC_POOL = [
+  { num: 21, svc: 'ftp', ver: 'vsftpd 3.0.5' },
+  { num: 25, svc: 'smtp', ver: 'Postfix smtpd' },
+  { num: 53, svc: 'domain', ver: 'ISC BIND 9.18.28' },
+  { num: 143, svc: 'imap', ver: 'Dovecot imapd' },
+  { num: 993, svc: 'imaps', ver: 'Dovecot imapd' },
+  { num: 3306, svc: 'mysql', ver: 'MySQL 8.0.35' },
+  { num: 5432, svc: 'postgresql', ver: 'PostgreSQL 15.4' },
+  { num: 6379, svc: 'redis', ver: 'Redis key-value store 7.0.15' },
+  { num: 9200, svc: 'http', ver: 'Elasticsearch REST API 8.12.2' },
+  { num: 27017, svc: 'mongodb', ver: 'MongoDB 6.0.12' },
+  { num: 5900, svc: 'vnc', ver: 'VNC (protocol 3.8)' },
+  { num: 11211, svc: 'memcache', ver: 'Memcached 1.6.18' },
+];
+
+function hostProfile(ip) {
+  if (!isPrivateIp(ip)) return { ip, down: true, ports: [], mac: '' };
+  if (ip === DEFAULT_TARGET_IP) {
+    return {
+      ip,
+      down: false,
+      distro: HOST_DISTROS[0],
+      mac: '00:0C:29:6F:4B:1D (VMware, Inc.)',
+      latency: '0.042',
+      ports: [
+        { num: 22, svc: 'ssh', ver: 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6 (Ubuntu Linux; protocol 2.0)' },
+        { num: 25, svc: 'smtp', ver: 'Postfix smtpd' },
+        { num: 80, svc: 'http', ver: 'nginx 1.18.0 (Ubuntu)' },
+        { num: 443, svc: 'ssl/http', ver: 'nginx 1.18.0 (Ubuntu)' },
+        { num: 3306, svc: 'mysql', ver: 'MySQL 8.0.35' },
+        { num: 8080, svc: 'http-proxy', ver: 'Squid 5.7' },
+      ],
+    };
+  }
+  const rng = mulberry32(hashStr('host:' + ip));
+  const distro = HOST_DISTROS[Math.floor(rng() * HOST_DISTROS.length)];
+  const open = [{ num: 22, svc: 'ssh', ver: distro.ssh }];
+  const webPick = rng();
+  if (webPick < 0.45) {
+    open.push({ num: 80, svc: 'http', ver: distro.web });
+    open.push({ num: 443, svc: 'ssl/http', ver: distro.web });
+  } else if (webPick < 0.7) {
+    open.push({ num: 80, svc: 'http', ver: distro.web });
+    open.push({ num: 8080, svc: 'http-proxy', ver: 'Squid 5.7' });
+  } else if (webPick < 0.88) {
+    open.push({ num: 443, svc: 'ssl/http', ver: distro.web });
+    open.push({ num: 8443, svc: 'ssl/http', ver: distro.web });
+  } else {
+    open.push({ num: 8080, svc: 'http-proxy', ver: 'Squid 5.7' });
+    open.push({ num: 8000, svc: 'http', ver: 'Python http.server 3.11.2' });
+  }
+  const pool = HOST_SVC_POOL.slice();
+  const extra = 4 + Math.floor(rng() * 4);
+  for (let i = 0; i < extra && pool.length; i++) {
+    const s = pool.splice(Math.floor(rng() * pool.length), 1)[0];
+    if (!open.some((o) => o.num === s.num)) open.push({ num: s.num, svc: s.svc, ver: s.ver });
+  }
+  open.sort((a, b) => a.num - b.num);
+  const mac = randMac(rng);
+  const latency = (0.021 + rng() * 0.09).toFixed(3);
+  return { ip, down: false, distro, mac, latency, ports: open };
+}
+
+function portLabel(num) {
+  return `${String(num).padStart(2, ' ')}/tcp`;
+}
+
+function closestPkg(name) {
+  const keys = Object.keys(APT_PKGS);
+  let best = null;
+  let bestDist = 3;
+  const lev = (a, b) => {
+    const dp = Array.from({ length: a.length + 1 }, (_, i) => [i].concat(new Array(b.length).fill(0)));
+    for (let j = 0; j <= b.length; j++) dp[0][j] = j;
+    for (let i = 1; i <= a.length; i++) {
+      for (let j = 1; j <= b.length; j++) {
+        dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+      }
+    }
+    return dp[a.length][b.length];
+  };
+  for (const k of keys) {
+    const d = lev(name, k);
+    if (d < bestDist) {
+      bestDist = d;
+      best = k;
+    }
+  }
+  return best;
+}
+
+function traceHops(ip, host) {
+  const h = Math.abs(hashStr('trace:' + ip)) % 5;
+  const j = (n) => (n + h * 0.37 + (Math.round(n) % 3) * 0.11).toFixed(2);
+  const p = PROXY_CHAIN;
+  return [
+    ` 1  _gateway (10.8.0.1)  ${j(0.84)} ms  ${j(0.79)} ms  ${j(0.77)} ms`,
+    ` 2  edge-ams1.m247.net (185.244.25.1) [Amsterdam, NL - AS9009 M247]  ${j(12.41)} ms  ${j(12.38)} ms  ${j(12.44)} ms`,
+    ` 3  ${p[1].rdns} (${p[1].ip}) [${p[1].city}, ${p[1].cc} - ${p[1].asn}]  ${j(18.27)} ms  ${j(18.31)} ms  ${j(18.22)} ms`,
+    ` 4  ${p[2].rdns} (${p[2].ip}) [${p[2].city}, ${p[2].cc} - ${p[2].asn}]  ${j(24.86)} ms  ${j(24.71)} ms  ${j(24.9)} ms`,
+    ` 5  ${p[3].rdns} (${p[3].ip}) [${p[3].city}, ${p[3].cc} - ${p[3].asn}]  ${j(27.42)} ms  ${j(27.38)} ms  ${j(27.51)} ms`,
+    ' 6  * * *',
+    ` 7  ${host} (${ip})  ${j(41.22)} ms  ${j(41.08)} ms  ${j(40.97)} ms`,
+  ];
+}
+
+function parsePortSpec(spec) {
+  const set = new Set();
+  for (const part of spec.split(',')) {
+    const p = part.trim();
+    if (!p) continue;
+    const m = /^(\d+)(?:-(\d+))?$/.exec(p);
+    if (!m) return undefined;
+    const a = Number(m[1]);
+    const b = m[2] ? Number(m[2]) : a;
+    if (a < 1 || b > 65535 || a > b) return undefined;
+    for (let i = a; i <= b && set.size < 70000; i++) set.add(i);
+  }
+  return set;
+}
+
+async function runNmapBody(ctx, ip, host, prof, opts = {}) {
+  const seed = opts.seed || mulberry32(hashStr('nmap:' + ip + ':' + dayKey()));
+  const scanSecs = opts.scanSecs || (31 + seed() * 19).toFixed(2);
+  const all = opts.all !== false;
+  const filter = opts.filter || null;
+  const total = all ? 65535 : (filter ? filter.size : 65535);
+  const open = prof.down ? [] : prof.ports.filter((p) => all || !filter || filter.has(p.num));
+  line(`Starting Nmap 7.95 ( https://nmap.org ) at ${nowDate()} ${tzName()}`);
+  await ctx.wait(380 + Math.random() * 320);
+  line(`<b>[ * ]</b> ${(7 + seed() * 5).toFixed(2)}% done; ETC: ${nowTime()} (0:00:24 remaining)`);
+  await ctx.wait(540 + Math.random() * 420);
+  if (!prof.down) {
+    for (const p of open) {
+      line(`Discovered open port ${portLabel(p.num)} on ${esc(ip)}`);
+      await ctx.wait(90 + Math.random() * 160);
+    }
+  }
+  line('<b>[ * ]</b> 47.62% done; ETC: ' + nowTime() + ' (0:00:13 remaining)');
+  await ctx.wait(460 + Math.random() * 360);
+  if (!prof.down) {
+    line(`<y>[!]</y> connection to ${esc(ip)}:${open.length > 1 ? 25 : (open[0] ? open[0].num : 80)} timed out, retrying in 2s ...`);
+    await ctx.wait(1400 + Math.random() * 500);
+  }
+  line('<b>[ * ]</b> 96.15% done; ETC: 0:00:02 (0:00:01 remaining)');
+  await ctx.wait(520 + Math.random() * 340);
+  if (!prof.down) {
+    line(`<y>[!]</y> Warning: rate limit detected on ${esc(ip)}:${open.length ? open[open.length - 1].num : 443}, throttling to 750 pkt/s`);
+    await ctx.wait(340 + Math.random() * 260);
+  }
+  line('Completed SYN Stealth Scan at ' + nowTime() + ', ' + scanSecs + 's elapsed (' + total + ' total ports)');
+  await ctx.wait(180 + Math.random() * 160);
+  if (!prof.down) {
+    line('Initiating Service scan at ' + nowTime());
+    await ctx.wait(420 + Math.random() * 340);
+  }
+  blank();
+  if (prof.down) {
+    if (opts.assumeUp) {
+      line(`Nmap scan report for ${esc(host)} (${esc(ip)})`);
+      line('Host is up.');
+      line(`All ${total} scanned ports on ${esc(ip)} are filtered (no-response)`);
+      line(`Nmap done: 1 IP address (1 host up) scanned in ${scanSecs} seconds`);
+    } else {
+      line('Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn');
+      blank();
+      line(`Nmap done: 1 IP address (0 hosts up) scanned in ${scanSecs} seconds`);
+    }
+    return;
+  }
+  line('Nmap scan report for ' + esc(host) + ' (' + esc(ip) + ')');
+  line(opts.assumeUp ? 'Host is up.' : `Host is up (${prof.latency}s latency).`);
+  await ctx.wait(120 + Math.random() * 140);
+  line(`Not shown: ${total - open.length} filtered tcp ports (no-response)`);
+  line('<w>PORT      STATE SERVICE     VERSION</w>');
+  for (const p of open) {
+    line(`${pad(portLabel(p.num), 10)}${pad('open', 6)}${pad(p.svc, 12)}${p.ver}`);
+    click(0.03, 0.9);
+    await ctx.wait(140 + Math.random() * 260);
+    if (p.num === 443 && !opts.quiet) {
+      await ctx.wait(260 + Math.random() * 320);
+      line(`<y>[!]</y> Warning: ${esc(ip)}:443 returned incomplete header, retrying in 2s`);
+      await ctx.wait(1000 + Math.random() * 500);
+    }
+  }
+  await ctx.wait(220 + Math.random() * 260);
+  if (!open.length) {
+    line('Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .');
+    blank();
+    line(`Nmap done: 1 IP address (1 host up) scanned in ${scanSecs} seconds`);
+    return;
+  }
+  line(`MAC Address: ${prof.mac}`);
+  await ctx.wait(160 + Math.random() * 180);
+  line('Device type: general purpose');
+  line('Running: Linux 4.X|5.X');
+  line('OS CPE: cpe:/o:linux:linux_kernel:4 cpe:/o:linux:linux_kernel:5');
+  await ctx.wait(120 + Math.random() * 160);
+  line(`OS details: ${prof.distro.osdet}`);
+  line('Network Distance: 5 hops');
+  line('Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel');
+  await ctx.wait(280 + Math.random() * 260);
+  line('<y>[!]</y> OSScan results may be unreliable because we could not find at least 1 open and 1 closed port');
+  await ctx.wait(200 + Math.random() * 180);
+  line('Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .');
+  blank();
+  if (!opts.noTrace) {
+    await ctx.wait(300 + Math.random() * 340);
+    line(`<w>traceroute to ${esc(ip)} (${esc(ip)}), 30 hops max, 60 byte packets</w>`);
+    for (const h of traceHops(ip, host)) {
+      line('<d>' + esc(h) + '</d>');
+      await ctx.wait(90 + Math.random() * 200);
+    }
+  }
+  await ctx.wait(260 + Math.random() * 260);
+  line(`Nmap done: 1 IP address (1 host up) scanned in ${scanSecs} seconds`);
+}
+
+async function reconRun(ctx) {
+  const ip = state.target.ip;
+  const host = state.target.host;
+  line('<d>[proxychains] config file found: /etc/proxychains4.conf</d>');
+  await ctx.wait(120 + Math.random() * 140);
+  line('<d>[proxychains] preloading /usr/lib/x86_64-linux-gnu/libproxychains.so.4</d>');
+  line('<d>[proxychains] DLL init: proxychains-ng 4.17</d>');
+  await ctx.wait(200 + Math.random() * 220);
+  line(`<d>[proxychains] Strict chain  ...  127.0.0.1:9050  ...  ${PROXY_CHAIN[0].ip}:443  ...  OK</d>`);
+  await ctx.wait(360 + Math.random() * 360);
+  line(`<b>[*]</b> egress: tun0 ${TUN_IP}/24  wg0 ${WG_IP}/32  eth0 ${LOCAL_IP}/24`);
+  await ctx.wait(120 + Math.random() * 100);
+  line(`<b>[*]</b> route: ${TUN_IP} -&gt; ${PROXY_CHAIN.map((h) => `${h.ip} (${h.cc})`).join(' -&gt; ')} -&gt; ${esc(ip)}`);
+  await ctx.wait(460 + Math.random() * 460);
+  await typeCommand(ctx, `proxychains4 -q nmap -sS -sV -O -p- --min-rate 1500 ${ip}`);
+  await ctx.wait(300 + Math.random() * 280);
+  const prof = hostProfile(ip);
+  await runNmapBody(ctx, ip, host, prof, { seed: mulberry32(hashStr('recon:' + ip + ':' + dayKey())) });
+  state.lastScan = { ip, host, down: !!prof.down, ports: prof.down ? [] : prof.ports.map((p) => p.num) };
+  if (!prof.down) addNode(host, ip, prof.ports.map((p) => p.num).join(' '), 'target');
+  saveSession();
+  cue(prof.down ? 'err' : 'ok');
+  blank();
+  await ctx.wait(300 + Math.random() * 240);
+}
+
+function printNmapUsage() {
+  line('Nmap 7.95 ( https://nmap.org )');
+  line('Usage: nmap [Scan Type(s)] [Options] {target specification}');
+  line('TARGET SPECIFICATION:');
+  line('  Can pass hostnames, IP addresses, networks, etc.');
+  line('  Ex: scanme.nmap.org, 192.168.0.1, 10.0.0.0/8');
+  line('SCAN TECHNIQUES:');
+  line('  -sS/sT/sU  TCP SYN/Connect()/UDP scans');
+  line('  -sV        Probe open ports to determine service/version info');
+  line('  -Pn        Treat all hosts as online (skip host discovery)');
+  line('PORT SPECIFICATION:');
+  line('  -p <port ranges>  Only scan specified ports (ex: -p 22,80,443 or -p-)');
+  line('OUTPUT:');
+  line('  -oN <filespec>  Normal output');
+  line('  -oX <filespec>  XML output');
+}
+
+async function cmdNmap(ctx, rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let filter = null;
+  let all = true;
+  let assumeUp = false;
+  let noTrace = false;
+  let target = '';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-h' || t === '--help') {
+      printNmapUsage();
+      return;
+    }
+    if (!t.startsWith('-')) {
+      if (!target) target = t;
+      continue;
+    }
+    if (t === '-p-') {
+      all = true;
+      filter = null;
+      continue;
+    }
+    if (t === '-p' || (t.startsWith('-p') && t.length > 2)) {
+      const val = t === '-p' ? toks[++i] : t.slice(2);
+      if (!val) {
+        line("nmap: option requires an argument -- 'p'");
+        line("See the output of 'nmap -h' for more information.");
+        cue('err');
+        return;
+      }
+      const set = parsePortSpec(val);
+      if (set === undefined) {
+        line(`Unable to parse port specification: ${esc(val)}`);
+        cue('err');
+        return;
+      }
+      all = false;
+      filter = set;
+      continue;
+    }
+    if (t === '--min-rate' || t === '-oN' || t === '-oX' || t === '--max-retries' || t === '--host-timeout' || t === '-e' || t === '-iL') {
+      if (!toks[i + 1]) {
+        line(`nmap: option requires an argument -- '${esc(t.replace(/^-+/, ''))}'`);
+        cue('err');
+        return;
+      }
+      i++;
+      continue;
+    }
+    if (/^-T[0-5]$/.test(t)) continue;
+    if (['-sV', '-sC', '-sS', '-sT', '-sU', '-A', '-O', '-Pn', '-v', '-vv', '-n', '-sn', '--open', '-d', '-4', '-f', '--version-all', '-sCS'].includes(t)) {
+      if (t === '-Pn') assumeUp = true;
+      if (t === '--open') noTrace = false;
+      continue;
+    }
+    line(`nmap: unrecognized option '${esc(t)}'`);
+    line("See the output of 'nmap -h' for more information.");
+    cue('err');
+    return;
+  }
+  if (!target) {
+    printNmapUsage();
+    cue('err');
+    return;
+  }
+  let ip = null;
+  let host = target;
+  let isCurrent = false;
+  if (isIPv4(target)) {
+    ip = target;
+    if (ip === state.target.ip) {
+      host = state.target.host;
+      isCurrent = true;
+    } else {
+      host = autoHost(ip);
+    }
+  } else if (target === state.target.host) {
+    ip = state.target.ip;
+    host = state.target.host;
+    isCurrent = true;
+  } else if (target === 'localhost') {
+    ip = LOCAL_IP;
+    host = 'kali';
+  } else {
+    line(`Failed to resolve "${esc(target)}".`);
+    blank();
+    line('WARNING: No targets were specified, so 0 hosts scanned.');
+    line('Nmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds');
+    cue('err');
+    return;
+  }
+  const prof = hostProfile(ip);
+  await ctx.wait(260 + Math.random() * 260);
+  await runNmapBody(ctx, ip, host, prof, { seed: mulberry32(hashStr('nmap:' + ip + ':' + dayKey())), filter: all ? null : filter, all, assumeUp, noTrace });
+  if (!prof.down) addNode(host, ip, prof.ports.map((p) => p.num).join(' '), isCurrent ? 'target' : 'host');
+  if (isCurrent) state.lastScan = { ip, host, down: !!prof.down, ports: prof.down ? [] : prof.ports.map((p) => p.num) };
+  saveSession();
+  cue(prof.down ? 'err' : 'ok');
+  blank();
+}
+
+let lastTab = { buf: '', time: 0 };
+
+function completeInput() {
+  if (state.busy) return;
+  const buf = state.buffer;
+  const parts = buf.split(/\s+/);
+  const endsSpace = /\s$/.test(buf);
+  const first = parts[0] || '';
+  let pool = [];
+  let prefix = '';
+  let base = '';
+  if (parts.length === 1 && !endsSpace) {
+    pool = REAL_CMDS.slice();
+    prefix = first;
+  } else if (!endsSpace) {
+    prefix = parts[parts.length - 1];
+    if (['web', 'site', 'hack', 'dig', 'whois', 'nslookup', 'curl', 'whatweb', 'ping', 'traceroute'].includes(first)) {
+      pool = Object.keys(SITE_CATALOG).concat(Object.keys(GOV_BRANDS), Object.keys(ALIASES));
+      if (prefix.includes('/')) prefix = prefix.split('/').pop();
+    } else if (['install', 'apt', 'apt-get', 'deps', 'pkg'].includes(first)) {
+      pool = Object.keys(APT_PKGS);
+    } else if (first === 'ssh') {
+      pool = ['admin@' + state.target.ip, 'admin@' + state.target.host];
+    } else if (first === 'nc') {
+      pool = [state.target.ip];
+    }
+  } else {
+    lastTab = { buf: '', time: 0 };
+    return;
+  }
+  base = buf.slice(0, buf.length - prefix.length);
+  const matches = pool.filter((x) => x.startsWith(prefix)).sort();
+  if (!matches.length) return;
+  if (matches.length === 1) {
+    state.buffer = base + matches[0] + ' ';
+    updateInput();
+    click(0.05, 1);
+    lastTab = { buf: '', time: 0 };
+    return;
+  }
+  let common = matches[0];
+  for (const m of matches.slice(1)) {
+    let i = 0;
+    while (i < common.length && i < m.length && common[i] === m[i]) i++;
+    common = common.slice(0, i);
+  }
+  if (common.length > prefix.length) {
+    state.buffer = base + common;
+    updateInput();
+    click(0.05, 1);
+    lastTab = { buf: '', time: 0 };
+    return;
+  }
+  const now = Date.now();
+  if (lastTab.buf === buf && now - lastTab.time < 1200) {
+    line(`<d>${matches.slice(0, 40).map(esc).join('  ')}${matches.length > 40 ? '  ...' : ''}</d>`);
+    lastTab = { buf: '', time: 0 };
+  } else {
+    lastTab = { buf, time: now };
+  }
+}
+
+function getBotToken() {
+  try { return localStorage.getItem(BOT_KEY) || ''; } catch (e) { return ''; }
+}
+
+function maskToken(tok) {
+  const [id, sec] = String(tok || '').split(':');
+  return `${id}:${(sec || '').slice(0, 2)}...`;
+}
+
+function cmdBot(rest) {
+  const parts = rest.split(/\s+/).filter(Boolean);
+  const sub = (parts[0] || '').toLowerCase();
+  if (sub === 'token') {
+    const tok = (parts[1] || '').trim();
+    if (!TOKEN_RE.test(tok)) {
+      line('<y>[!]</y> invalid bot token format, expected 123456789:AA...');
+      line('<d>get a token from @BotFather in Telegram</d>');
+      cue('err');
+      return;
+    }
+    try {
+      localStorage.setItem(BOT_KEY, tok);
+    } catch (e) {
+      line('<r>[!]</r> cannot save token in this browser');
+      cue('err');
+      return;
+    }
+    line(`<g>[+]</g> bot token saved in this browser (bot id ${esc(tok.split(':')[0])}, ${esc(maskToken(tok))})`);
+    line('<b>[*]</b> the web terminal does not keep the bot running. Start it on PC or Termux: <c>nullpoint bot run</c>');
+    line('<d>or: python3 bot.py --token &lt;TOKEN&gt;   (bot reads ~/.nullpoint/bot.json after `nullpoint bot token`)</d>');
+    line('<d>in Telegram: /start, language buttons, create, supercomputer, status</d>');
+    return;
+  }
+  if (sub === 'status') {
+    const tok = getBotToken();
+    if (tok) {
+      line(`<g>[+]</g> bot token saved in this browser (${esc(maskToken(tok))})`);
+      line('<d>start the bot: nullpoint bot run   (or: python3 bot.py)</d>');
+    } else {
+      line('<d>[-] no bot token saved</d>');
+    }
+    return;
+  }
+  if (sub === 'clear' || sub === 'remove' || sub === 'off') {
+    try { localStorage.removeItem(BOT_KEY); } catch (e) {}
+    line('<g>[+]</g> bot token removed from this browser');
+    return;
+  }
+  line('<c>nullpoint bot</c> - Telegram bot for developers (instruction helper + supercomputer builder)');
+  line('  <c>bot token</c> &lt;TOKEN&gt;   save a @BotFather token in this browser');
+  line('  <c>bot status</c>         show the saved token (masked)');
+  line('  <c>bot clear</c>          remove the saved token');
+  line('  <c>bot run</c>            (console version) start the bot right in the terminal');
+  line('<d>steps: 1) create a bot with @BotFather and copy the token  2) bot token &lt;TOKEN&gt;  3) nullpoint bot run on PC or Termux</d>');
+  line('<d>in Telegram: /start asks for language, then inline buttons: create, supercomputer, status, help</d>');
+}
+
+function asciiTable(headers, rows) {
+  const widths = headers.map((h, i) => Math.max(String(h).length, ...rows.map((r) => String(r[i]).length)));
+  const sep = '+' + widths.map((w) => '-'.repeat(w + 2)).join('+') + '+';
+  const fmt = (r) => '| ' + r.map((c, i) => String(c).padEnd(widths[i])).join(' | ') + ' |';
+  return [sep, fmt(headers), sep, ...rows.map(fmt), sep];
+}
+
+function breachRng(ip) {
+  return mulberry32(hashStr('breach:' + ip + ':' + dayKey()));
+}
+
+function breachHashes(ip) {
+  const rng = breachRng(ip);
+  const b1 = bcryptHash(rng);
+  const b2 = bcryptHash(rng);
+  const a1 = argonHash(rng);
+  const tok1 = randChars(rng, '0123456789abcdef', 64);
+  const tok2 = randChars(rng, '0123456789abcdef', 64);
+  const port = intRng(rng, 48000, 58000);
+  return { rng, b1, b2, a1, tok1, tok2, port };
+}
+
+function sqlmapBanner() {
+  line('<c>        ___</c>');
+  line('<c>       __H__</c>');
+  line('<c> ___ ___[(]_____ ___ ___  {1.9.2#stable}</c>');
+  line("<c>|_ -| . [,]     | .'| . |</c>");
+  line('<c>|___|_  ["]_|_|_|__,|  _|</c>');
+  line('<c>      |_|V...       |_|   https://sqlmap.org</c>');
+}
+
+function parseUrlHost(u) {
+  let s = String(u || '').trim();
+  s = s.replace(/^[a-z]+:\/\//i, '');
+  return s.split('/')[0].split('?')[0].replace(/:\d+$/, '').replace(/^www\./, '').toLowerCase();
+}
+
+function printSqlTables(ip) {
+  const h = breachHashes(ip);
+  line('Database: nexus_prod');
+  line('[7 tables]');
+  for (const r of asciiTable(['Tables_in_nexus_prod'], [['api_tokens'], ['audit_log'], ['orders'], ['payments'], ['schema_migrations'], ['sessions'], ['users']])) line(esc(r));
+  line("fetching columns for table 'users' in database 'nexus_prod'");
+  line('Database: nexus_prod');
+  line('Table: users');
+  line('[3 entries]');
+  for (const r of asciiTable(['id', 'username', 'password_hash', 'role'], [[1, 'admin', h.b1, 'administrator'], [7, 'deploy', h.a1, 'operator'], [12, 'backup', h.b2, 'service']])) line(esc(r));
+  line("fetching columns for table 'sessions' in database 'nexus_prod'");
+  line('Database: nexus_prod');
+  line('Table: sessions');
+  line('[2 entries]');
+  for (const r of asciiTable(['id', 'user_id', 'session_token', 'ip_addr', 'expires_at'], [[4181, 1, h.tok1, '10.10.14.88', '2027-01-07 09:14:22'], [4196, 7, h.tok2, '10.10.14.31', '2027-01-07 11:02:47']])) line(esc(r));
+  line("fetching columns for table 'orders' in database 'nexus_prod'");
+  line('Database: nexus_prod');
+  line('Table: orders');
+  line('[4 entries]');
+  for (const r of asciiTable(['order_id', 'user_id', 'item', 'total_usd', 'status', 'created_at'], [['ORD-88214', 1, 'Nexus Pro Annual', '1188.00', 'paid', '2026-12-19 14:22:08'], ['ORD-88219', 7, 'Nexus API Tier 3', '540.00', 'paid', '2026-12-20 08:41:55'], ['ORD-88226', 12, 'Nexus Backup Addon', '96.00', 'pending', '2026-12-22 17:03:19'], ['ORD-88231', 1, 'Nexus Pro Monthly', '99.00', 'refunded', '2026-12-23 21:16:40']])) line(esc(r));
+}
+
+async function cmdSqlmap(ctx, rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let url = '';
+  let mode = 'detect';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-u' || t === '--url') {
+      url = toks[++i] || '';
+      if (!url) {
+        line('sqlmap: error: option requires an argument: ' + t);
+        line('<y>[!]</y> usage: sqlmap -u &lt;url&gt; [--dbs] [--dump] [--batch] [--level=N] [--risk=N]');
+        cue('err');
+        return;
+      }
+      continue;
+    }
+    if (t.startsWith('--url=')) {
+      url = t.slice(6);
+      continue;
+    }
+    if (t === '--dbs') { mode = 'dbs'; continue; }
+    if (t === '--dump' || t === '--dump-all') { mode = 'dump'; continue; }
+    if (t === '--tables') { mode = 'tables'; continue; }
+    if (['--batch', '--random-agent', '--smart', '--current-db', '--current-user', '--passwords', '--os-shell', '--privileges', '--schema'].includes(t)) continue;
+    if (t.startsWith('--') && !t.includes('=')) {
+      if (['--threads', '--level', '--risk', '--data', '--cookie', '--tamper', '--technique', '-D', '-T', '-p'].includes(t)) { i++; continue; }
+      if (/^--(threads|level|risk|data|cookie|tamper|technique|dbms|os|db)=/.test(t) || t === '-D' || t === '-T') continue;
+      line(`sqlmap: error: no such option: ${esc(t)}`);
+      line('Usage: sqlmap [options]');
+      cue('err');
+      return;
+    }
+    if (['-D', '-T', '-p'].includes(t)) { i++; continue; }
+    if (t.startsWith('-')) {
+      line(`sqlmap: error: no such option: ${esc(t)}`);
+      line('Usage: sqlmap [options]');
+      cue('err');
+      return;
+    }
+  }
+  if (!url) {
+    line('<y>[!]</y> usage: sqlmap -u &lt;url&gt; [--dbs] [--dump] [--batch] [--level=N] [--risk=N]');
+    cue('err');
+    return;
+  }
+  const rawHost = parseUrlHost(url);
+  const dom = parseDomain(rawHost);
+  const site = dom ? lookupSite(dom) : null;
+  const targetIp = isIPv4(rawHost) ? rawHost : (rawHost === state.target.host ? state.target.ip : null);
+  const hprof = targetIp ? hostProfile(targetIp) : null;
+  line('<d>[!] legal disclaimer: Usage of sqlmap for attacking targets without prior mutual consent is illegal.</d>');
+  await ctx.wait(180 + Math.random() * 160);
+  sqlmapBanner();
+  await ctx.wait(200 + Math.random() * 180);
+  line(`<g>[*]</g> starting @ ${nowTime()} /${dateSlash()}/`);
+  await ctx.wait(220 + Math.random() * 200);
+  line(`<g>[INFO]</g> testing connection to the target URL`);
+  await ctx.wait(240 + Math.random() * 200);
+  if ((targetIp && hprof.down) || (!targetIp && !site)) {
+    line('<y>WARNING</y> target is not reachable, retrying once in 2s ...');
+    await ctx.wait(1200 + Math.random() * 400);
+    line(`<r>CRITICAL</r> connection timed out to the target URL`);
+    line(`<g>[*]</g> ending @ ${nowTime()} /${dateSlash()}/`);
+    cue('err');
+    blank();
+    return;
+  }
+  const osLine = hprof ? `${hprof.distro.osline} (${hprof.distro.name.split(' ')[0].toLowerCase()})` : 'Ubuntu 22.04 (jammy)';
+  const webTech = hprof ? `${hprof.distro.web.split(' ')[0]} 3ubuntu0.6, PHP 8.1.2` : 'nginx 1.24.0, PHP 8.2.13';
+  line('<g>[INFO]</g> testing if GET parameter \'id\' is dynamic');
+  await ctx.wait(260 + Math.random() * 220);
+  line('<g>[INFO]</g> GET parameter \'id\' appears to be \'MySQL &gt;= 5.0.12 AND time-based blind\' injectable');
+  await ctx.wait(220 + Math.random() * 200);
+  line('---');
+  line('Parameter: id (GET)');
+  line('    Type: boolean-based blind');
+  line('    Title: AND boolean-based blind - WHERE or HAVING clause');
+  line('    Payload: id=1 AND 4821=4821');
+  line('---');
+  line('<g>[INFO]</g> the back-end DBMS is MySQL');
+  line(`web server operating system: Linux ${osLine}`);
+  line(`web application technology: ${webTech}`);
+  line('back-end DBMS: MySQL &gt;= 8.0.35');
+  await ctx.wait(220 + Math.random() * 200);
+  if (mode === 'dbs') {
+    line('<g>[INFO]</g> fetching database names');
+    line('available databases [5]:');
+    for (const db of ['information_schema', 'mysql', 'performance_schema', 'sys']) line(`<g>[*]</g> ${db}`);
+    line('<g>[*]</g> <w>nexus_prod</w>');
+    await ctx.wait(220 + Math.random() * 200);
+  } else if (mode === 'tables') {
+    line('<g>[INFO]</g> fetching tables for database: nexus_prod');
+    line('Database: nexus_prod');
+    line('[7 tables]');
+    for (const r of asciiTable(['Tables_in_nexus_prod'], [['api_tokens'], ['audit_log'], ['orders'], ['payments'], ['schema_migrations'], ['sessions'], ['users']])) line(esc(r));
+    await ctx.wait(200 + Math.random() * 200);
+  } else if (mode === 'dump') {
+    line('<g>[INFO]</g> fetching tables for database: nexus_prod');
+    printSqlTables(targetIp || state.target.ip);
+    await ctx.wait(220 + Math.random() * 200);
+  }
+  line(`<g>[*]</g> ending @ ${nowTime()} /${dateSlash()}/`);
+  cue('ok');
+  blank();
+}
+
+const HYDRA_USAGE = 'Usage: hydra [[[-l LOGIN|-L FILE] [-p PASS|-P FILE]] | [-C FILE]] [-e nsr] [-o FILE] [-t TASKS] [-M FILE [-T TASKS]] [-w TIME] [-W TIME] [-f] [-s PORT] [-S] [-vV] [-d] [-O FILE] [-q] server service [OPT]';
+
+async function cmdHydra(ctx, rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let login = 'admin';
+  let passlist = 'rockyou.txt';
+  let tasks = 4;
+  let port = 22;
+  let fixedPass = '';
+  const pos = [];
+  const want = ['-l', '-L', '-p', '-P', '-t', '-s', '-o', '-w', '-e'];
+  const plain = ['-V', '-v', '-Vv', '-f', '-I', '-q', '-S', '-d', '-u'];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.startsWith('-') && !want.includes(t) && !plain.includes(t)) {
+      line(`[ERROR] Unknown option: ${esc(t)}`);
+      line(HYDRA_USAGE);
+      cue('err');
+      return;
+    }
+    if (want.includes(t)) {
+      const v = toks[++i];
+      if (v === undefined) {
+        line(`[ERROR] Option ${esc(t)} requires an argument`);
+        line(HYDRA_USAGE);
+        cue('err');
+        return;
+      }
+      if (t === '-l') login = v;
+      else if (t === '-p') fixedPass = v;
+      else if (t === '-L' || t === '-P') passlist = v.split('/').pop();
+      else if (t === '-t') tasks = Math.max(1, Math.min(64, Number(v) || 4));
+      else if (t === '-s') port = Number(v) || 22;
+      continue;
+    }
+    if (t.startsWith('-')) continue;
+    pos.push(t);
+  }
+  let ip = '';
+  let service = '';
+  if (pos.length === 1 && pos[0].includes('://')) {
+    const cut = pos[0].split('://');
+    service = cut[0];
+    ip = cut[1].split('/')[0].replace(/:\d+$/, '');
+    const pm = /:(\d+)/.exec(cut[1]);
+    if (pm) port = Number(pm[1]);
+  } else if (pos.length >= 2) {
+    ip = pos[0];
+    service = pos[1].toLowerCase();
+  } else {
+    line('[ERROR] Not enough arguments, target and service required');
+    line(HYDRA_USAGE);
+    cue('err');
+    return;
+  }
+  if (service !== 'ssh') {
+    line(`[ERROR] Unknown service: ${esc(service)}`);
+    line(HYDRA_USAGE);
+    cue('err');
+    return;
+  }
+  if (ip === state.target.host) ip = state.target.ip;
+  if (!isIPv4(ip)) {
+    line(`[ERROR] could not resolve host: ${esc(ip)}`);
+    cue('err');
+    return;
+  }
+  const prof = hostProfile(ip);
+  line('<c>Hydra v9.5 (c) 2023 by van Hauser/THC &amp; David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).</c>');
+  line('');
+  await ctx.wait(160 + Math.random() * 140);
+  line(`Hydra (https://github.com/vanhauser-thc/thc-hydra) starting at ${nowDate()}:${nowTime().slice(6)}`);
+  line('<y>[WARNING] Restorefile (you have 10 seconds to abort... (use option -I to skip waiting)) from a previous session found, to prevent overwriting, ./hydra.restore</y>');
+  await ctx.wait(800 + Math.random() * 420);
+  line(`[DATA] max ${tasks} tasks per 1 server, overall ${tasks} tasks, 14344399 login tries (l:1/p:14344399), ~${Math.round(14344399 / tasks)} tries per task`);
+  line(`[DATA] attacking ssh://${ip}:${port}/`);
+  await ctx.wait(260 + Math.random() * 220);
+  if (prof.down) {
+    for (const pw of ['123456', 'password', 'admin123']) {
+      line(`<r>[ERROR] could not connect to ${ip}:${port} - Connection timed out</r>`);
+      line(`<d>[ATTEMPT] target ${ip} - login: "${esc(login)}" - pass: "${pw}" - ${pw.length * 17} of 14344399</d>`);
+      await ctx.wait(220 + Math.random() * 180);
+    }
+    line('<y>[STATUS] 0.00 tries/min, 0 tries in 00:00h, 0 to do in 00:00h, 0 active</y>');
+    line('0 of 1 target completed, 0 valid password found');
+    line(`Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at ${nowDate()}:${nowTime().slice(6)}`);
+    cue('err');
+    blank();
+    return;
+  }
+  const rng = breachRng(ip);
+  const attempts = ['123456', 'password', 'admin123', 'qwerty', 'letmein', 'nexus2025', 'Welcome1', 'admin@123'];
+  let n = 0;
+  for (const pw of attempts) {
+    n += 8 + Math.floor(rng() * 34);
+    line(`<d>[ATTEMPT] target ${ip} - login: "${esc(login)}" - pass: "${esc(pw)}" - ${n} of 14344399</d>`);
+    await ctx.wait(70 + Math.random() * 120);
+    if (pw === 'qwerty') line('<y>[STATUS] 124.00 tries/min, 124 tries in 00:01h, 14344275 to do in 1927:08h, 4 active</y>');
+    if (pw === 'letmein') {
+      line(`<r>[ERROR] could not connect to ${ip}:${port} - Connection refused, retrying in 2s</r>`);
+      await ctx.wait(600 + Math.random() * 260);
+    }
+  }
+  const found = fixedPass || 'N3xus@2026!';
+  line('<y>[STATUS] 612.00 tries/min, 612 tries in 00:02h, 14343787 to do in 390:37h, 4 active</y>');
+  await ctx.wait(240 + Math.random() * 200);
+  line(`<g>[${port}][ssh]</g> host: ${ip}   login: <w>${esc(login)}</w>   password: <w>${esc(found)}</w>`);
+  await ctx.wait(160 + Math.random() * 140);
+  state.cred = { user: login, password: found };
+  saveSession();
+  line('<g>1 of 1 target successfully completed, 1 valid password found</g>');
+  line(`Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at ${nowDate()}:${nowTime().slice(6)}   wordlist: ${esc(passlist)}`);
+  cue('ok');
+  blank();
+}
+
+const MSF_MODULES = {
+  'exploit/linux/http/nexus_upload_rce': { date: '2025-11-18', rank: 'excellent', check: 'Yes', desc: 'Nexus Web Portal 4.x Unauthenticated File Upload RCE' },
+  'auxiliary/scanner/ssh/ssh_login': { date: '2011-05-23', rank: 'normal', check: 'No', desc: 'SSH Login Check Scanner' },
+  'exploit/multi/handler': { date: '2006-08-21', rank: 'manual', check: 'No', desc: 'Generic Payload Handler' },
+  'post/linux/gather/enum_system': { date: '2011-01-01', rank: 'normal', check: 'No', desc: 'Linux System Information Discovery' },
+};
+
+async function msfBanner(ctx) {
+  line('<c>       =[ metasploit v6.4.57-dev                          ]</c>');
+  line('<c>+ -- --=[ 2503 exploits - 1289 auxiliary - 432 post       ]</c>');
+  line('<c>+ -- --=[ 1461 payloads - 47 encoders - 11 nops           ]</c>');
+  line('<c>+ -- --=[ 9 evasion                                       ]</c>');
+  blank();
+  await ctx.wait(220 + Math.random() * 200);
+}
+
+function normModule(name) {
+  let n = String(name || '').trim();
+  if (!n) return '';
+  if (!n.includes('/')) n = 'exploit/' + n;
+  if (!/^(exploit|auxiliary|post|payload)\//.test(n)) n = 'exploit/' + n;
+  return n;
+}
+
+async function cmdMsfconsole(ctx, rest) {
+  let script = null;
+  let scan = rest;
+  const xm = /(?:^|\s)-x\s+(?:"([^"]*)"|'([^']*)'|(\S+))/.exec(rest);
+  if (xm) {
+    script = xm[1] !== undefined ? xm[1] : xm[2] !== undefined ? xm[2] : xm[3];
+    scan = rest.replace(xm[0], ' ').trim();
+  } else if (/(?:^|\s)-x(?:\s|$)/.test(rest)) {
+    line('[-] Missing argument for -x');
+    cue('err');
+    return;
+  }
+  const toks = scan.split(/\s+/).filter(Boolean);
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-q') continue;
+    if (t === '-n' || t === '-r') {
+      i++;
+      continue;
+    }
+    line(`[-] Unknown option: ${esc(t)}`);
+    line('Usage: msfconsole [-h] [-v] [-q] [-x <commands>]');
+    cue('err');
+    return;
+  }
+  await msfBanner(ctx);
+  state.mode = { type: 'msf', module: null, opts: {} };
+  saveSession();
+  if (script !== null) {
+    const cmds = script.split(';').map((s) => s.trim()).filter(Boolean);
+    for (const c of cmds) {
+      line(promptSpec().sign + esc(c));
+      await handleModeInput(ctx, c);
+      await ctx.wait(70 + Math.random() * 110);
+    }
+    state.mode = null;
+    blank();
+  }
+}
+
+async function handleModeInput(ctx, raw) {
+  const m = state.mode;
+  if (!m) return;
+  if (m.type === 'msf') return handleMsf(ctx, raw);
+  if (m.type === 'meterpreter') return handleMeterpreter(ctx, raw);
+  if (m.type === 'sh') return handleVictimSh(ctx, raw);
+  if (m.type === 'ssh') return handleSsh(ctx, raw);
+}
+
+async function handleMsf(ctx, raw) {
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  const cmd = (parts[0] || '').toLowerCase();
+  const m = state.mode;
+  if (!m || m.type !== 'msf') return;
+  if (!m.opts) m.opts = {};
+  if (!cmd) return;
+  if (cmd === 'help' || cmd === '?') {
+    line('Core Commands');
+    line('=============');
+    line('    Command        Description');
+    line('    -------        -----------');
+    line('    back           Move back from the current context');
+    line('    check          Check if a target is vulnerable');
+    line('    exploit        Run the selected module (alias: run)');
+    line('    search         Search module names and descriptions');
+    line('    sessions       List or interact with sessions');
+    line('    set            Set a module option');
+    line('    show options   Show module options');
+    line('    use            Select a module by name');
+    line('    exit           Exit msfconsole');
+    return;
+  }
+  if (cmd === 'search') {
+    const term = parts.slice(1).join(' ').toLowerCase();
+    const rows = Object.entries(MSF_MODULES).filter(([k, v]) => !term || (k + ' ' + v.desc).toLowerCase().includes(term) || term.split(/\s+/).every((w) => (k + ' ' + v.desc).toLowerCase().includes(w)));
+    line('Matching Modules');
+    line('================');
+    blank();
+    if (rows.length) {
+      line('   #  Name                                                   Disclosure Date  Rank       Check  Description');
+      line('   -  ----                                                   ---------------  ----       -----  -----------');
+      rows.forEach(([k, v], i) => line(`${String(i).padStart(4, ' ')}  ${pad(k, 54)} ${pad(v.date, 16)} ${pad(v.rank, 10)} ${pad(v.check, 6)} ${v.desc}`));
+    }
+    blank();
+    line('Interact with a module by name or search term: set NAME to the module name or search term.');
+    return;
+  }
+  if (cmd === 'use') {
+    const mod = normModule(parts[1] || '');
+    if (!mod || !MSF_MODULES[mod]) {
+      line(`[-] Failed to load module: ${esc(parts[1] || '')}`);
+      return;
+    }
+    m.module = mod;
+    if (mod.startsWith('exploit/')) line('[*] No payload configured, defaulting to cmd/unix/python/meterpreter/reverse_tcp');
+    if (mod.includes('nexus') && !m.opts.RPORT) m.opts.RPORT = '8080';
+    return;
+  }
+  if (cmd === 'show' && (parts[1] === 'options' || parts[1] === 'advanced')) {
+    if (!m.module) {
+      line("[-] You must 'use' a module first.");
+      return;
+    }
+    blank();
+    line(`Module options (${m.module}):`);
+    blank();
+    line('   Name       Current Setting  Required  Description');
+    line('   ----       ---------------  --------  -----------');
+    line(`   ${pad('RHOSTS', 11)}${pad(m.opts.RHOSTS || '', 17)}${pad('yes', 10)}The target host(s)`);
+    if (m.module.includes('nexus')) {
+      line(`   ${pad('RPORT', 11)}${pad(m.opts.RPORT || '', 17)}${pad('yes', 10)}The target port (TCP)`);
+      line(`   ${pad('TARGETURI', 11)}${pad('/', 17)}${pad('yes', 10)}The base path to the Nexus web portal`);
+      line(`   ${pad('SSL', 11)}${pad('false', 17)}${pad('no', 10)}Negotiate SSL/TLS for outgoing connections`);
+      blank();
+      blank();
+      line('Payload options (cmd/unix/python/meterpreter/reverse_tcp):');
+      blank();
+      line('   Name       Current Setting  Required  Description');
+      line('   ----       ---------------  --------  -----------');
+    }
+    line(`   ${pad('LHOST', 11)}${pad(m.opts.LHOST || '', 17)}${pad('yes', 10)}The listen address (an interface may be specified)`);
+    line(`   ${pad('LPORT', 11)}${pad(m.opts.LPORT || '4444', 17)}${pad('yes', 10)}The listen port`);
+    return;
+  }
+  if (cmd === 'set' || cmd === 'setg') {
+    if (parts.length < 3) {
+      line('[-] Usage: set <option> <value>');
+      return;
+    }
+    const key = parts[1].toUpperCase();
+    const val = parts.slice(2).join(' ');
+    if ((key === 'RHOSTS' || key === 'LHOST') && !isIPv4(val)) {
+      line(`[-] Invalid ${key} value: ${esc(val)}`);
+      return;
+    }
+    if ((key === 'RPORT' || key === 'LPORT') && (!/^\d{1,5}$/.test(val) || Number(val) < 1 || Number(val) > 65535)) {
+      line(`[-] Invalid ${key} value: ${esc(val)}`);
+      return;
+    }
+    m.opts[key] = val;
+    line(`${key} => ${val}`);
+    return;
+  }
+  if (cmd === 'unset') {
+    if (parts[1]) {
+      delete m.opts[parts[1].toUpperCase()];
+      line(`Unsetting ${parts[1].toUpperCase()}...`);
+    }
+    return;
+  }
+  if (cmd === 'check') {
+    if (!m.module) {
+      line("[-] You must 'use' a module first.");
+      return;
+    }
+    const ip = m.opts.RHOSTS || '';
+    if (!ip) {
+      line('[-] Msf::OptionValidateError The following options are missing: RHOSTS');
+      return;
+    }
+    const prof = hostProfile(ip);
+    await ctx.wait(240 + Math.random() * 200);
+    line(`[*] ${ip}:${m.opts.RPORT || 8080} - checking target ...`);
+    await ctx.wait(380 + Math.random() * 300);
+    if (m.module === 'exploit/linux/http/nexus_upload_rce') {
+      line(prof.down ? '[-] Check failed: connection timed out' : '[+] The target appears to be vulnerable. Nexus Upload 4.2.1 detected.');
+    } else if (m.module === 'auxiliary/scanner/ssh/ssh_login') {
+      line(prof.down ? `[-] ${ip}:22 - Host seems down` : `[+] ${ip}:22 - SSH server version: ${prof.ports.find((p) => p.num === 22).ver}`);
+    } else {
+      line('[-] Check failed: No check method available for this module');
+    }
+    return;
+  }
+  if (cmd === 'run' || cmd === 'exploit' || cmd === 'rexploit') {
+    await msfExploit(ctx);
+    return;
+  }
+  if (cmd === 'sessions') {
+    await msfSessions(ctx, parts);
+    return;
+  }
+  if (cmd === 'banner') {
+    await msfBanner(ctx);
+    return;
+  }
+  if (cmd === 'back') {
+    m.module = null;
+    return;
+  }
+  if (cmd === 'exit' || cmd === 'quit') {
+    state.mode = null;
+    saveSession();
+    return;
+  }
+  line(`[-] Unknown command: ${esc(raw.trim())}.`);
+}
+
+function nextSessionId() {
+  let id = 1;
+  for (const s of state.sessions) if (s.id >= id) id = s.id + 1;
+  return id;
+}
+
+async function msfExploit(ctx) {
+  const m = state.mode;
+  if (!m || m.type !== 'msf') return;
+  if (!m.module) {
+    line("[-] You must 'use' a module first.");
+    return;
+  }
+  if (!m.opts.RHOSTS) {
+    line('[-] Msf::OptionValidateError The following options are missing: RHOSTS');
+    return;
+  }
+  const ip = m.opts.RHOSTS;
+  const rport = Number(m.opts.RPORT || 8080);
+  const host = ip === state.target.ip ? state.target.host : autoHost(ip);
+  const prof = hostProfile(ip);
+  if (m.module === 'exploit/linux/http/nexus_upload_rce') {
+    if (prof.down) {
+      line(`[*] ${ip}:${rport} - checking target ...`);
+      await ctx.wait(360);
+      line('[-] Exploit aborted due to failure: unreachable - connection timed out');
+      return;
+    }
+    line(`[*] Started reverse TCP handler on ${m.opts.LHOST || TUN_IP}:${m.opts.LPORT || 4444}`);
+    await ctx.wait(280 + Math.random() * 220);
+    line('[*] Running automatic check ("set AutoCheck false" to disable)');
+    await ctx.wait(320 + Math.random() * 260);
+    line('[+] The target is vulnerable.');
+    line('[*] Uploading payload to /uploads/tmp_8f3a2c.jsp ...');
+    await ctx.wait(420 + Math.random() * 320);
+    line(`[!] connection timed out on ${ip}:${rport}, retrying in 2s ...`);
+    await ctx.wait(800 + Math.random() * 360);
+    line('[*] Triggering payload...');
+    await ctx.wait(320 + Math.random() * 260);
+    line(`[*] Sending stage (24772 bytes) to ${ip}`);
+    await ctx.wait(460 + Math.random() * 300);
+    const sid = nextSessionId();
+    const rng = breachRng(ip);
+    const sport = 40000 + Math.floor(rng() * 19000);
+    line(`[*] Meterpreter session ${sid} opened (${TUN_IP}:4444 -> ${ip}:${sport}) at ${nowDate()}:${nowTime().slice(6)}`);
+    state.sessions.push({ id: sid, type: 'meterpreter', ip, host, port: sport, root: false, user: 'www-data' });
+    state.pwned = true;
+    if (!state.cred) state.cred = { user: 'admin', password: 'N3xus@2026!' };
+    addNode(host, ip, 'shell session', 'owned');
+    saveSession();
+    cue('ok');
+    return;
+  }
+  if (m.module === 'exploit/multi/handler') {
+    line(`[*] Started reverse TCP handler on ${m.opts.LHOST || TUN_IP}:${m.opts.LPORT || 4444}`);
+    await ctx.wait(280 + Math.random() * 220);
+    line('[*] Starting the payload handler...');
+    return;
+  }
+  if (m.module === 'auxiliary/scanner/ssh/ssh_login') {
+    if (prof.down) {
+      line(`[-] ${ip}:22 - Host seems down`);
+      return;
+    }
+    line(`[*] ${ip}:22 - Starting SSH Login scan`);
+    await ctx.wait(320 + Math.random() * 220);
+    line(`[+] ${ip}:22 - Success: 'admin:N3xus@2026!' 'uid=0(root) gid=0(root) groups=0(root) Linux ${host} 5.15.0-91-generic'`);
+    state.cred = { user: 'admin', password: 'N3xus@2026!' };
+    saveSession();
+    line('[*] Scanned 1 of 1 hosts (100% complete)');
+    line('[*] Auxiliary module execution completed');
+    return;
+  }
+  if (m.module === 'post/linux/gather/enum_system') {
+    if (!state.sessions.length) {
+      line('[-] Post failed: No sessions to run against.');
+      return;
+    }
+    line(`[*] Running module against ${host}`);
+    await ctx.wait(200);
+    line(`[+] Hostname: ${host}`);
+    line(`[+] OS: Linux ${prof.distro ? prof.distro.osline : 'Ubuntu 22.04'}`);
+    line('[+] Users: admin, deploy, backup');
+    line('[+] Cron entries: 4');
+    line(`[+] Network interfaces: eth0 ${ip}`);
+    line('[*] Post module execution completed');
+    return;
+  }
+  line(`[-] Exploit failed [not compatible]: ${ip}`);
+}
+
+async function msfSessions(ctx, parts) {
+  const m = state.mode;
+  const idx = parts.indexOf('-i');
+  if (idx !== -1) {
+    const id = Number(parts[idx + 1] || '');
+    const s = state.sessions.find((x) => x.id === id) || state.sessions[0];
+    if (!s) {
+      line(`[-] Invalid session identifier: ${esc(parts[idx + 1] || '')}`);
+      return;
+    }
+    line(`[*] Starting interaction with ${s.id}...`);
+    blank();
+    state.mode = { type: 'meterpreter', sid: s.id, root: !!s.root, ip: s.ip, host: s.host, port: s.port, msf: { module: m.module || 'exploit/linux/http/nexus_upload_rce', opts: { ...(m.opts || {}) } } };
+    return;
+  }
+  const kIdx = parts.indexOf('-k');
+  if (kIdx !== -1) {
+    const id = Number(parts[kIdx + 1] || '');
+    const s = state.sessions.find((x) => x.id === id);
+    if (!s) {
+      line(`[-] Invalid session identifier: ${esc(parts[kIdx + 1] || '')}`);
+      return;
+    }
+    state.sessions = state.sessions.filter((x) => x.id !== id);
+    line(`[*] ${s.ip} - Meterpreter session ${s.id} closed.  Reason: User exit`);
+    saveSession();
+    return;
+  }
+  if (!state.sessions.length) {
+    line('There are no sessions to interact with.');
+    return;
+  }
+  line('Active sessions');
+  line('===============');
+  blank();
+  line('  Id  Name  Type                     Information                          Connection');
+  line('  --  ----  ----                     -----------                          ----------');
+  for (const s of state.sessions) {
+    line(`  ${pad(s.id, 4)}${pad('', 6)}meterpreter python/linux   ${pad((s.root ? 'root' : 'www-data') + ' @ ' + s.host + ' (' + s.ip + ')', 38)} ${TUN_IP}:4444 -> ${s.ip}:${s.port} (via exploit)`);
+  }
+}
+
+function msfReturnState(m) {
+  return { type: 'msf', module: (m.msf && m.msf.module) || 'exploit/linux/http/nexus_upload_rce', opts: (m.msf && m.msf.opts) || { RHOSTS: m.ip, RPORT: '8080' } };
+}
+
+async function handleMeterpreter(ctx, raw) {
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  const cmd = (parts[0] || '').toLowerCase();
+  const m = state.mode;
+  if (!m || m.type !== 'meterpreter') return;
+  const sess = state.sessions.find((s) => s.id === m.sid);
+  const setRoot = () => { if (sess) sess.root = !!m.root; };
+  if (!cmd) return;
+  if (cmd === 'help' || cmd === '?') {
+    line('Core Commands');
+    line('=============');
+    line('    Command        Description');
+    line('    -------        -----------');
+    line('    background     Backgrounds the current session');
+    line('    download       Download a file from the target');
+    line('    exit           Terminate the meterpreter session');
+    line('    getsystem      Attempt to elevate your privilege');
+    line('    getuid         Get the user that the server is running as');
+    line('    hashdump       Dumps the contents of the SAM database or shadow file');
+    line('    ls             List files in the current directory');
+    line('    ps             List running processes');
+    line('    screenshot     Grab a screenshot of the interactive desktop');
+    line('    shell          Drop into a system command shell');
+    line('    sysinfo        Gets information about the remote system');
+    return;
+  }
+  if (cmd === 'sysinfo') {
+    const prof = hostProfile(m.ip);
+    line(`Computer        : ${m.host}`);
+    line(`OS              : ${prof.distro ? prof.distro.osline : 'Ubuntu 22.04 (Linux 5.15.0-91-generic)'}`);
+    line('Architecture    : x64');
+    line('Language        : en_US');
+    line('Domain          : WORKGROUP');
+    line('Logged On Users : 3');
+    line('Meterpreter     : python/linux');
+    return;
+  }
+  if (cmd === 'getuid') {
+    line(`Server username: ${m.root ? 'root' : 'www-data'}`);
+    return;
+  }
+  if (cmd === 'getsystem') {
+    if (m.root) {
+      line('[-] Already running as root');
+    } else {
+      m.root = true;
+      setRoot();
+      line('...got system via technique 1 (Named Pipe Impersonation (In Memory/Admin)).');
+      saveSession();
+    }
+    return;
+  }
+  if (cmd === 'ls' || cmd === 'dir') {
+    line(`Listing: ${parts[1] || '/var/www/html'}`);
+    line('=============');
+    blank();
+    line('Mode              Size  Type  Last modified              Name');
+    line('----              ----  ----  -------------              ----');
+    line('100644/rw-r--r--  1654  fil   2026-11-02 09:14:22 -0500  index.php');
+    line('100644/rw-r--r--  8821  fil   2026-12-18 16:03:41 -0500  login.php');
+    line('100644/rw-r--r--  1204  fil   2026-10-27 11:41:07 -0500  config.php');
+    line('40755/rwxr-xr-x    4096  dir   2026-12-20 08:22:15 -0500  uploads');
+    line('40700/rwx------    4096  dir   2026-12-23 23:11:09 -0500  backup');
+    return;
+  }
+  if (cmd === 'ps' || cmd === 'pslist') {
+    line(' PID   PPID  Name          Arch  Session  User          Path');
+    line(' ---   ----  ----          ----  -------  ----          ----');
+    line(' 1     0     systemd        x64   0        root          /sbin/init');
+    line(' 812   1     sshd           x64   0        root          /usr/sbin/sshd');
+    line(' 917   1     nginx          x64   0        www-data      /usr/sbin/nginx');
+    line(' 942   1     mysqld         x64   0        mysql         /usr/sbin/mysqld');
+    line(' 1204  1     php-fpm7.4     x64   0        www-data      /usr/sbin/php-fpm7.4');
+    line(' 48213 1204  tmp_8f3a2c.jsp x64   0        www-data      /var/www/html/uploads/tmp_8f3a2c.jsp');
+    return;
+  }
+  if (cmd === 'hashdump') {
+    line('admin:$6$tK9xQ2mR$Yb8xQ2vN5cJ7wK1pD4sA6fG9hM3zC0eR7uT2iO5pL8kF1nX:1000:1000:admin:/home/admin:/bin/bash');
+    line('deploy:$6$pW4mR7vT$9cK2xL5nQ8wJ3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD:1001:1001:deploy:/home/deploy:/bin/bash');
+    line('backup:$6$zL2cV8nB$3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD4wJ7fH6dA1sG:1002:1002:backup:/home/backup:/usr/sbin/nologin');
+    return;
+  }
+  if (cmd === 'screenshot') {
+    line(`[+] Screenshot saved to: /root/loot/desktop_${stampCompact()}.jpeg`);
+    return;
+  }
+  if (cmd === 'download') {
+    const remote = parts[1] || '/srv/backup/nexus_prod_2026.sql.gz';
+    const base = remote.split('/').pop();
+    const dest = parts[2] ? (/\/$/.test(parts[2]) ? parts[2] + base : parts[2]) : '/root/loot/' + base;
+    line(`[*] Downloading: ${esc(remote)} -> ${esc(dest)}`);
+    const row = line('');
+    const totalSteps = 42;
+    for (let step = 0; step <= totalSteps; step++) {
+      let p;
+      if (step < 24) p = (step / 24) * 0.98;
+      else if (step < 34) p = 0.98 + Math.sin(step) * 0.001;
+      else p = 0.98 + ((step - 34) / (totalSteps - 34)) * 0.02;
+      const speed = (2.2 + Math.sin(step / 3) * 0.6 + (step >= 24 && step < 34 ? -1.2 : 0)).toFixed(1);
+      const eta = Math.max(0, Math.ceil((totalSteps - step) * 0.1));
+      row.innerHTML = `<b>[*]</b> Downloaded ${(LOOT_MIB * p).toFixed(2)} MiB of 1.20 GiB (${(p * 100).toFixed(1)}%)  ${speed} MB/s  eta 0:0${Math.min(9, eta)}${step >= 24 && step < 34 ? '  <d>retrying chunk 19482...</d>' : ''}`;
+      scrollBottom();
+      await ctx.wait(30 + Math.random() * 40);
+    }
+    line(`<g>[+]</g> download   : ${esc(remote)} -> ${esc(dest)}`);
+    state.downloaded.push(base);
+    saveSession();
+    return;
+  }
+  if (cmd === 'shell') {
+    line('Process 48213 created.');
+    line('Channel 1 created.');
+    state.mode = { type: 'sh', root: !!m.root, sid: m.sid, ip: m.ip, host: m.host, port: m.port, msf: m.msf };
+    await ctx.wait(200);
+    return;
+  }
+  if (cmd === 'background' || cmd === 'bg') {
+    line(`[*] Backgrounding session ${m.sid}...`);
+    state.mode = msfReturnState(m);
+    saveSession();
+    return;
+  }
+  if (cmd === 'exit' || cmd === 'quit') {
+    line(`[*] Shutting down session ${m.sid} ...`);
+    await ctx.wait(160);
+    line(`[*] ${m.ip} - Meterpreter session ${m.sid} closed.  Reason: User exit`);
+    state.sessions = state.sessions.filter((s) => s.id !== m.sid);
+    state.mode = msfReturnState(m);
+    saveSession();
+    return;
+  }
+  if (cmd === 'ipconfig' || cmd === 'ifconfig') {
+    line('Interface  eth0');
+    line('============');
+    line(`IPv4 Address : ${m.ip}`);
+    line('Netmask      : 255.255.255.0');
+    line('MAC Address  : 00:0c:29:6f:4b:1d');
+    return;
+  }
+  if (cmd === 'cat') {
+    if (parts[1] === '/etc/passwd') {
+      line('root:x:0:0:root:/root:/bin/bash');
+      line('daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin');
+      line('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin');
+      line('admin:x:1000:1000:admin:/home/admin:/bin/bash');
+      line('deploy:x:1001:1001:deploy:/home/deploy:/bin/bash');
+      line('backup:x:1002:1002:backup:/home/backup:/usr/sbin/nologin');
+    } else {
+      line(`cat: ${esc(parts[1] || '')}: No such file or directory`);
+    }
+    return;
+  }
+  line(`[-] Unknown command: ${esc(cmd)}.`);
+}
+
+async function handleVictimSh(ctx, raw) {
+  const m = state.mode;
+  if (!m || m.type !== 'sh') return;
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  const cmd = (parts[0] || '').toLowerCase();
+  const root = !!m.root;
+  if (!cmd) return;
+  if (cmd === 'exit' || cmd === 'quit') {
+    line('exit');
+    state.mode = { type: 'meterpreter', sid: m.sid, root, ip: m.ip, host: m.host, port: m.port, msf: m.msf };
+    saveSession();
+    return;
+  }
+  if (cmd === 'whoami') { line(root ? 'root' : 'www-data'); return; }
+  if (cmd === 'id') { line(root ? 'uid=0(root) gid=0(root) groups=0(root)' : 'uid=33(www-data) gid=33(www-data) groups=33(www-data)'); return; }
+  if (cmd === 'pwd') { line('/var/www/html'); return; }
+  if (cmd === 'hostname') { line(state.target.host); return; }
+  if (cmd === 'ls') { line('backup  config.php  index.php  login.php  uploads'); return; }
+  if (cmd === 'cat') {
+    const f = parts[1] || '';
+    if (f === '/etc/hostname') { line(state.target.host); return; }
+    if (f === 'config.php') {
+      line('&lt;?php');
+      line("define('DB_HOST', '127.0.0.1');");
+      line("define('DB_NAME', 'nexus_prod');");
+      line("define('DB_USER', 'nexus_app');");
+      line("define('DB_PASS', '***');");
+      return;
+    }
+    line(`cat: ${esc(f)}: No such file or directory`);
+    return;
+  }
+  line(`sh: 1: ${esc(cmd)}: not found`);
+}
+
+async function cmdSsh(ctx, rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let dest = '';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-p') {
+      i++;
+      continue;
+    }
+    if (/^-[46AaCfGgKkMNnqsTtVvXxYy]+$/.test(t)) continue;
+    if (t.startsWith('-')) {
+      line(`unknown option -- ${esc(t.slice(1))}`);
+      line('usage: ssh [-p port] [user@]hostname [command]');
+      cue('err');
+      return;
+    }
+    if (!dest) dest = t;
+  }
+  if (!dest) {
+    line('usage: ssh [-p port] [user@]hostname [command]');
+    cue('err');
+    return;
+  }
+  let user = 'admin';
+  let host = dest;
+  const at = dest.indexOf('@');
+  if (at !== -1) {
+    user = dest.slice(0, at) || 'admin';
+    host = dest.slice(at + 1);
+  }
+  let ip = null;
+  let isTarget = false;
+  if (isIPv4(host)) {
+    ip = host;
+    isTarget = ip === state.target.ip;
+  } else if (host === state.target.host) {
+    ip = state.target.ip;
+    isTarget = true;
+  }
+  if (!ip) {
+    line(`ssh: Could not resolve hostname ${esc(host)}: Name or service not known`);
+    cue('err');
+    return;
+  }
+  if (!isTarget) {
+    line(`ssh: connect to host ${esc(host)} port 22: Connection refused`);
+    cue('err');
+    return;
+  }
+  const prof = hostProfile(ip);
+  if (prof.down) {
+    line(`ssh: connect to host ${esc(ip)} port 22: Connection timed out`);
+    cue('err');
+    return;
+  }
+  line(`${esc(user)}@${esc(host)}'s password: `);
+  await ctx.wait(480 + Math.random() * 320);
+  const ok = state.pwned || (state.cred && state.cred.user === user);
+  if (!ok) {
+    line('Permission denied, please try again.');
+    await ctx.wait(460 + Math.random() * 300);
+    line(`${esc(user)}@${esc(ip)}: Permission denied (publickey,password).`);
+    cue('err');
+    blank();
+    return;
+  }
+  const d = prof.distro || HOST_DISTROS[0];
+  await ctx.wait(160);
+  line(`Welcome to ${d.osline} (GNU/Linux ${d.kernel} x86_64)`);
+  blank();
+  line(' * Documentation:  https://help.ubuntu.com');
+  line(' * Management:     https://landscape.canonical.com');
+  line(' * Support:        https://ubuntu.com/pro');
+  blank();
+  line(`Last login: ${loginStamp(new Date())} from ${LOCAL_IP}`);
+  state.mode = { type: 'ssh', user, root: false, ip, host };
+  saveSession();
+}
+
+async function handleSsh(ctx, raw) {
+  const m = state.mode;
+  if (!m || m.type !== 'ssh') return;
+  const parts = raw.trim().split(/\s+/).filter(Boolean);
+  const cmd = (parts[0] || '').toLowerCase();
+  const prof = hostProfile(m.ip);
+  const d = prof.distro || HOST_DISTROS[0];
+  const root = !!m.root;
+  if (!cmd) return;
+  if (cmd === 'exit' || cmd === 'quit' || cmd === 'logout') {
+    if (root) {
+      m.root = false;
+      saveSession();
+      return;
+    }
+    line('logout');
+    await ctx.wait(100);
+    line(`Connection to ${m.ip} closed.`);
+    state.mode = null;
+    saveSession();
+    return;
+  }
+  if (cmd === 'clear') {
+    output.innerHTML = '';
+    return;
+  }
+  if (cmd === 'whoami') { line(root ? 'root' : m.user); return; }
+  if (cmd === 'id') { line(root ? 'uid=0(root) gid=0(root) groups=0(root)' : `uid=1000(${m.user}) gid=1000(${m.user}) groups=1000(${m.user}),27(sudo)`); return; }
+  if (cmd === 'pwd') { line(root ? '/root' : '/home/' + m.user); return; }
+  if (cmd === 'hostname') { line(m.host); return; }
+  if (cmd === 'uname') { line(`Linux ${m.host} ${d.kernel} #1 SMP PREEMPT_DYNAMIC ${d.name.includes('Ubuntu') ? 'Ubuntu' : 'Debian'} ${d.kernel} x86_64 GNU/Linux`); return; }
+  if (cmd === 'ls') { line(root ? 'backup  loot  notes.txt  scripts  snap  webapp' : 'backup  notes.txt  scripts  webapp'); return; }
+  if (cmd === 'history') {
+    state.history.slice(-15).forEach((h, i) => line(`${String(i + 1).padStart(5, ' ')}  ${esc(h)}`));
+    return;
+  }
+  if (cmd === 'cat') {
+    const f = parts[1] || '';
+    if (f === 'notes.txt') {
+      line(`target: ${m.host} (${m.ip})`);
+      line(`web:    http://${m.ip}/login.php  (POST: user, pass)`);
+      line(`ssh:    admin@${m.ip}:22`);
+      line('db:     nexus_prod @ mysql 8.0.35');
+      line('owner:  Nexus Corp IT  (netops@nexus-corp.local)');
+      return;
+    }
+    if (f === 'backup/nexus_prod_2026.sql.gz') { line('backup/nexus_prod_2026.sql.gz: gzip compressed data, 1.20 GiB'); return; }
+    if (f === '/etc/hostname') { line(m.host); return; }
+    if (f === '/etc/hosts') {
+      line('127.0.0.1 localhost');
+      line(`127.0.1.1 ${m.host}`);
+      line(`${m.ip} ${m.host} nexus.corp.local`);
+      return;
+    }
+    if (f === '/etc/os-release') {
+      line(`PRETTY_NAME="${d.osline}"`);
+      line('ID=ubuntu');
+      line('VERSION_ID="22.04"');
+      return;
+    }
+    if (f === '/etc/passwd') {
+      line('root:x:0:0:root:/root:/bin/bash');
+      line('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin');
+      line(`admin:x:1000:1000:admin:/home/admin:/bin/bash`);
+      line('deploy:x:1001:1001:deploy:/home/deploy:/bin/bash');
+      return;
+    }
+    line(`cat: ${esc(f)}: No such file or directory`);
+    return;
+  }
+  if (cmd === 'sudo' && ((parts[1] || '') === '-i' || (parts[1] || '') === '-s')) {
+    if (root) return;
+    line(`[sudo] password for ${esc(m.user)}: `);
+    await ctx.wait(340 + Math.random() * 220);
+    if (state.pwned || state.cred) {
+      m.root = true;
+      saveSession();
+    } else {
+      line('Sorry, try again.');
+      await ctx.wait(200);
+      line('sudo: 1 incorrect password attempt');
+      cue('err');
+    }
+    return;
+  }
+  line(`bash: ${esc(cmd)}: command not found`);
+}
+
+function siteFacts(domain) {
+  const site = lookupSite(domain);
+  if (!site) return null;
+  const rng = mulberry32(hashStr(domain));
+  const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const ip = `${pick([104, 172, 45, 91, 185, 138, 151, 193, 213, 77])}.${int(8, 250)}.${int(1, 254)}.${int(2, 253)}`;
+  const ipv6 = `2606:4700:${int(1000, 4999).toString(16)}::${int(4096, 65535).toString(16)}:${int(4096, 65535).toString(16)}`;
+  const ns1 = pick(['ns1.cloud-dns.net', 'dns1.registrar-servers.com', 'ns1.digitalocean.com', 'ns1.hostinger.com', 'ns1.reg.ru']);
+  const ns2 = ns1.replace(/^(ns1|dns1)/, (m) => m.replace('1', '2'));
+  const registrar = site.cat === 'gov' ? 'Cybersecurity and Infrastructure Security Agency' : pick(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.']);
+  const year = site.cat === 'gov' ? int(1988, 2004) : int(2013, 2023);
+  const month = pad2(int(1, 12));
+  const day = pad2(int(1, 28));
+  const expYear = new Date().getFullYear() + int(1, 4);
+  const serverPool = site.cat === 'gov' ? ['nginx/1.24.0', 'Apache/2.4.58 (Ubuntu)', 'nginx/1.26.1', 'Apache/2.4.52 (Ubuntu)'] : ['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1'];
+  const poweredPool = site.cat === 'gov' ? ['Drupal 10', 'ASP.NET', 'Java/17', 'PHP/8.2.13'] : site.cat === 'games' ? ['PHP/8.2.13', 'Next.js', 'Node.js/20.11', 'Ruby 3.3'] : site.cat === 'movies' ? ['PHP/8.1.27', 'Ruby on Rails 7.1', 'Node.js/20.11', 'Django/4.2.9'] : ['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET'];
+  const server = pick(serverPool);
+  const powered = pick(poweredPool);
+  const jq = pick(['3.6.4', '3.7.1', '1.12.4', '2.2.4']);
+  return { site, ip, ipv6, ns1, ns2, registrar, year, month, day, expYear, server, powered, jq, title: site.title };
+}
+
+function cmdWhois(rest) {
+  const first = (rest.split(/\s+/)[0] || '').toLowerCase();
+  const d = parseDomain(first);
+  if (!d) {
+    line('whois: usage: whois <domain>');
+    cue('err');
+    return;
+  }
+  const f = siteFacts(d);
+  if (!f) {
+    line(`No match for "${esc(d)}".`);
+    return;
+  }
+  line(`   Domain Name: ${d.toUpperCase()}`);
+  line(`   Registry Domain ID: ${String(hashStr('rid:' + d)).slice(0, 9)}_DOMAIN_COM-VRSN`);
+  line(`   Registrar WHOIS Server: whois.${f.registrar.toLowerCase().includes('cloudflare') ? 'cloudflare' : 'registrar'}.com`);
+  line(`   Registrar: ${f.registrar}`);
+  line(`   Updated Date: ${f.expYear - 1}-${f.month}-${f.day}T04:12:08Z`);
+  line(`   Creation Date: ${f.year}-${f.month}-${f.day}T09:41:37Z`);
+  line(`   Registry Expiry Date: ${f.expYear}-${f.month}-${f.day}T09:41:37Z`);
+  line('   Domain Status: clientTransferProhibited https://icann.org/epp#clientTransferProhibited');
+  line(`   Name Server: ${f.ns1.toUpperCase()}`);
+  line(`   Name Server: ${f.ns2.toUpperCase()}`);
+  line('   DNSSEC: unsigned');
+  line(`>>> Last update of whois database: ${nowDate()} <<<`);
+}
+
+function digRecords(f, d, type) {
+  if (type === 'A') return [`${d}.\t\t300\tIN\tA\t${f.ip}`];
+  if (type === 'AAAA') return [`${d}.\t\t300\tIN\tAAAA\t${f.ipv6}`];
+  if (type === 'NS') return [`${d}.\t\t86400\tIN\tNS\t${f.ns1}.`, `${d}.\t\t86400\tIN\tNS\t${f.ns2}.`];
+  if (type === 'MX') return [`${d}.\t\t300\tIN\tMX\t10 mail.${d}.`];
+  if (type === 'TXT') return [`${d}.\t\t300\tIN\tTXT\t"v=spf1 include:_spf.${d} ~all"`, `${d}.\t\t300\tIN\tTXT\t"v=DMARC1; p=quarantine; rua=mailto:dmarc@${d}"`];
+  return [];
+}
+
+function digFail(name, type, serverIp, id) {
+  line(`;; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: ${id}`);
+  line(';; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 1');
+  blank();
+  line(';; QUESTION SECTION:');
+  line(`;${esc(name)}.\t\t\tIN\t${type}`);
+  blank();
+  line(';; AUTHORITY SECTION:');
+  line('.\t\t10800\tIN\tSOA\ta.root-servers.net. nstld.verisign-grs.com. 1797800001 1800 900 604800 86400');
+  blank();
+  line(';; Query time: 12 msec');
+  line(`;; SERVER: ${serverIp}#53(${serverIp}) (UDP)`);
+  line(`;; WHEN: ${nowDate()} ${tzName()}`);
+  line(';; MSG SIZE  rcvd: 108');
+}
+
+function cmdDig(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let server = '';
+  let name = '';
+  let type = 'A';
+  for (const t of toks) {
+    if (t.startsWith('@')) {
+      server = t.slice(1);
+      continue;
+    }
+    if (/^(A|AAAA|MX|NS|TXT|SOA|ANY)$/i.test(t)) {
+      type = t.toUpperCase();
+      continue;
+    }
+    if (!name) name = t.toLowerCase();
+  }
+  if (!name) {
+    line('Usage:  dig [@global-server] [domain] [q-type] [q-class] {q-opt}');
+    cue('err');
+    return;
+  }
+  const serverIp = server && isIPv4(server) ? server : '10.8.0.1';
+  const id = 10000 + (hashStr('dig:' + name + ':' + type + ':' + dayKey()) % 50000);
+  blank();
+  line(`; <<>> DiG 9.18.28-1-Debian <<>> ${esc(toks.join(' '))}`);
+  line(';; global options: +cmd');
+  line(';; Got answer:');
+  const d = parseDomain(name);
+  const f = d ? siteFacts(d) : null;
+  if (!f) {
+    digFail(name, type, serverIp, id);
+    return;
+  }
+  const recs = digRecords(f, d, type === 'ANY' ? 'A' : type);
+  line(`;; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: ${id}`);
+  line(`;; flags: qr rd ra; QUERY: 1, ANSWER: ${recs.length}, AUTHORITY: 0, ADDITIONAL: 1`);
+  blank();
+  line(';; QUESTION SECTION:');
+  line(`;${d}.\t\t\tIN\t${type}`);
+  blank();
+  if (recs.length) {
+    line(';; ANSWER SECTION:');
+    for (const r of recs) line(esc(r));
+    blank();
+  }
+  line(`;; Query time: ${8 + (hashStr(name) % 40)} msec`);
+  line(`;; SERVER: ${serverIp}#53(${serverIp}) (UDP)`);
+  line(`;; WHEN: ${nowDate()} ${tzName()}`);
+  line(`;; MSG SIZE  rcvd: ${recs.length ? 56 + recs.length * 18 : 108}`);
+}
+
+function cmdNslookup(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  const name = (toks[0] || '').toLowerCase();
+  const type = (toks[1] || 'A').toUpperCase();
+  if (!name) {
+    line('Usage: nslookup [-opt ...] host');
+    cue('err');
+    return;
+  }
+  line('Server:\t\t127.0.0.53');
+  line('Address:\t127.0.0.53#53');
+  blank();
+  const d = parseDomain(name);
+  const f = d ? siteFacts(d) : null;
+  if (!f) {
+    line(`** server can't find ${esc(name)}: NXDOMAIN`);
+    return;
+  }
+  line('Non-authoritative answer:');
+  if (type === 'MX') { line(`${d}\tmail exchanger = 10 mail.${d}.`); return; }
+  if (type === 'NS') { line(`${d}\tnameserver = ${f.ns1}.`); line(`${d}\tnameserver = ${f.ns2}.`); return; }
+  if (type === 'TXT') { line(`${d}\ttext = "v=spf1 include:_spf.${d} ~all"`); line(`${d}\ttext = "v=DMARC1; p=quarantine; rua=mailto:dmarc@${d}"`); return; }
+  if (type === 'AAAA') { line(`Name:\t${d}`); line(`Address: ${f.ipv6}`); return; }
+  line(`Name:\t${d}`);
+  line(`Address: ${f.ip}`);
+}
+
+function resolveHostTarget(h) {
+  const s = String(h || '').toLowerCase();
+  if (isIPv4(s)) return { ip: s, host: s === state.target.ip ? state.target.host : autoHost(s) };
+  if (s === state.target.host) return { ip: state.target.ip, host: state.target.host };
+  const d = parseDomain(s);
+  if (d) {
+    const f = siteFacts(d);
+    if (f) return { ip: f.ip, host: d, domain: d, facts: f };
+  }
+  return null;
+}
+
+function httpHeaders(host, f) {
+  const h = [];
+  h.push('HTTP/2 200');
+  h.push(`date: ${new Date().toUTCString()}`);
+  h.push('content-type: text/html; charset=UTF-8');
+  h.push(`server: ${f.server}`);
+  h.push(`x-powered-by: ${f.powered}`);
+  h.push(`set-cookie: PHPSESSID=${randChars(mulberry32(hashStr('sid:' + host + dayKey())), '0123456789abcdef', 26)}; path=/; secure; HttpOnly`);
+  h.push('strict-transport-security: max-age=31536000; includeSubDomains');
+  h.push('x-frame-options: SAMEORIGIN');
+  h.push('cf-cache-status: DYNAMIC');
+  h.push(`content-length: ${1200 + (hashStr(host) % 4800)}`);
+  return h;
+}
+
+function curlBody(host, f, pathPart) {
+  const rows = ['<!DOCTYPE html>', '<html lang="en">', '<head>', '  <meta charset="utf-8">', `  <title>${f.title}</title>`, '  <link rel="stylesheet" href="/assets/css/main.css">', '</head>', '<body>'];
+  if ((pathPart || '').includes('login')) {
+    rows.push(`  <h1>${f.title}</h1>`, '  <form method="post" action="/login.php">', '    <input type="text" name="user" placeholder="Username">', '    <input type="password" name="pass" placeholder="Password">', '    <button type="submit">Sign in</button>', '  </form>');
+  } else {
+    rows.push(`  <h1>${f.title}</h1>`, '  <p>Welcome. Please sign in to continue.</p>');
+  }
+  rows.push('</body>', '</html>');
+  for (const r of rows) line(esc(r));
+}
+
+function cmdCurl(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let head = false;
+  let include = false;
+  let url = '';
+  const needVal = ['-X', '-H', '-d', '--max-time', '-m', '-o', '-A', '-w', '-e', '-u', '--connect-timeout', '--data', '--data-raw'];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-I' || t === '--head') { head = true; continue; }
+    if (t === '-i' || t === '--include') { include = true; continue; }
+    if (['-s', '--silent', '-S', '--show-error', '-sS', '-Ss', '-k', '--insecure', '-L', '--location', '-v', '--verbose', '--compressed', '-f', '--fail', '-4', '-6', '-N', '-sS', '-S', '-o', '/dev/null'].includes(t)) continue;
+    if (needVal.includes(t)) { i++; continue; }
+    if (t.startsWith('-')) {
+      if (/^--(max-time|connect-timeout|data|data-raw|header|user-agent|output|write-out)=/.test(t) || /^-(X|H|d|A|o|m|w|e|u).+/.test(t)) continue;
+      line(`curl: option ${esc(t)}: is unknown`);
+      line("curl: try 'curl --help' or 'curl --manual' for more information");
+      cue('err');
+      return;
+    }
+    if (!url) url = t;
+  }
+  if (!url) {
+    line('curl: no URL specified');
+    line("curl: try 'curl --help' or 'curl --manual' for more information");
+    cue('err');
+    return;
+  }
+  const raw = url.replace(/^[a-z]+:\/\//i, '');
+  const host = raw.split('/')[0].split('?')[0].replace(/:\d+$/, '').toLowerCase();
+  const pathPart = '/' + raw.split('/').slice(1).join('/');
+  const st = resolveHostTarget(host);
+  if (!st) {
+    line(`curl: (6) Could not resolve host: ${esc(host)}`);
+    cue('err');
+    return;
+  }
+  const prof = hostProfile(st.ip);
+  const srvMatch = prof.distro ? /^([a-zA-Z]+)[\/ ]([0-9.]+)/.exec(prof.distro.web) : null;
+  const localServer = st.ip === state.target.ip ? 'nginx/1.18.0' : srvMatch ? `${srvMatch[1]}/${srvMatch[2]}` : 'nginx/1.18.0';
+  const f = st.facts || {
+    server: localServer,
+    powered: 'PHP/8.1.2',
+    title: st.ip === state.target.ip || host === state.target.host ? 'Nexus Corp | Employee Portal' : 'Welcome',
+  };
+  if (!st.facts && prof.down) {
+    line(`curl: (28) Connection timed out after ${10000 + (hashStr(host) % 3000)} milliseconds`);
+    cue('err');
+    return;
+  }
+  if (head) {
+    for (const h of httpHeaders(host, f)) line(esc(h));
+    blank();
+    return;
+  }
+  if (include) {
+    for (const h of httpHeaders(host, f)) line(esc(h));
+    blank();
+  }
+  curlBody(host, f, pathPart);
+}
+
+function cmdPing(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let count = 4;
+  let host = '';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-c') { count = Math.max(1, Math.min(10, Number(toks[++i]) || 4)); continue; }
+    if (/^-c\d+$/.test(t)) { count = Math.max(1, Math.min(10, Number(t.slice(2)) || 4)); continue; }
+    if (['-W', '-w', '-i', '-s', '-t', '-I'].includes(t)) { i++; continue; }
+    if (['-4', '-6', '-n', '-q', '-D', '-O'].includes(t)) continue;
+    if (t.startsWith('-')) {
+      line(`ping: invalid option -- '${esc(t.slice(1, 2))}'`);
+      line('Usage: ping [options] destination');
+      cue('err');
+      return;
+    }
+    if (!host) host = t.toLowerCase();
+  }
+  if (!host) {
+    line('ping: usage error: Destination address required');
+    cue('err');
+    return;
+  }
+  const st = resolveHostTarget(host);
+  if (!st) {
+    line(`ping: ${esc(host)}: Temporary failure in name resolution`);
+    cue('err');
+    return;
+  }
+  const ip = st.ip;
+  const prof = hostProfile(ip);
+  line(`PING ${esc(host)} (${ip}) 56(84) bytes of data.`);
+  if (prof.down && !st.facts) {
+    blank();
+    line(`--- ${esc(host)} ping statistics ---`);
+    line(`${count} packets transmitted, 0 received, 100% packet loss, time ${count * 1000 + 4}ms`);
+    cue('err');
+    return;
+  }
+  const rng = mulberry32(hashStr('ping:' + ip + ':' + dayKey()));
+  const base = st.facts ? 9 + (hashStr(host) % 14) : Math.max(1, parseFloat(prof.latency) * 1000) + 0.6;
+  const times = [];
+  for (let i = 1; i <= count; i++) {
+    const ms = Math.max(0.2, base + rng() * (base * 0.2 + 1.0));
+    times.push(ms);
+    const ttl = st.facts ? 55 + Math.floor(rng() * 4) : 63 + Math.floor(rng() * 2);
+    line(`64 bytes from ${ip}: icmp_seq=${i} ttl=${ttl} time=${ms.toFixed(1)} ms`);
+  }
+  blank();
+  line(`--- ${esc(host)} ping statistics ---`);
+  line(`${count} packets transmitted, ${count} received, 0% packet loss, time ${count * 1000 + 4}ms`);
+  const min = Math.min(...times);
+  const max = Math.max(...times);
+  const avg = times.reduce((a, b) => a + b, 0) / times.length;
+  line(`rtt min/avg/max/mdev = ${min.toFixed(3)}/${avg.toFixed(3)}/${max.toFixed(3)}/${Math.max(0.001, (max - min) / 3).toFixed(3)} ms`);
+}
+
+function cmdTraceroute(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let host = '';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (['-m', '-p', '-q', '-w', '-s', '-i', '-g', '-f'].includes(t)) { i++; continue; }
+    if (['-n', '-I', '-T', '-4', '-6', '-d', '-r'].includes(t)) continue;
+    if (t.startsWith('-')) {
+      line(`traceroute: invalid option -- '${esc(t.slice(1, 2))}'`);
+      cue('err');
+      return;
+    }
+    if (!host) host = t.toLowerCase();
+  }
+  if (!host) {
+    line('Usage: traceroute [-46dFITnreAUDV] [-f first_ttl] [-g gate,...] host [packetlen]');
+    cue('err');
+    return;
+  }
+  const st = resolveHostTarget(host);
+  if (!st) {
+    line(`traceroute: bad address '${esc(host)}'`);
+    cue('err');
+    return;
+  }
+  line(`traceroute to ${esc(host)} (${st.ip}), 30 hops max, 60 byte packets`);
+  if (st.facts) {
+    line(' 1  _gateway (10.8.0.1)  0.842 ms  0.791 ms  0.770 ms');
+    line(' 2  edge-ams1.m247.net (185.244.25.1)  12.41 ms  12.38 ms  12.44 ms');
+    line(` 3  ${PROXY_CHAIN[1].rdns} (${PROXY_CHAIN[1].ip})  18.27 ms  18.31 ms  18.22 ms`);
+    line(` 4  ${PROXY_CHAIN[2].rdns} (${PROXY_CHAIN[2].ip})  24.86 ms  24.71 ms  24.90 ms`);
+    line(` 5  ${PROXY_CHAIN[3].rdns} (${PROXY_CHAIN[3].ip})  27.42 ms  27.38 ms  27.51 ms`);
+    line(' 6  * * *');
+    line(` 7  ${st.facts.ip}  41.22 ms  41.08 ms  40.97 ms`);
+    return;
+  }
+  const prof = hostProfile(st.ip);
+  if (prof.down) {
+    line(' 1  _gateway (10.8.0.1)  0.842 ms  0.791 ms  0.770 ms');
+    for (let i = 2; i <= 10; i++) line(` ${i}  * * *`);
+    cue('err');
+    return;
+  }
+  for (const h of traceHops(st.ip, st.host)) line(h);
+}
+
+function cmdNc(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let verbose = false;
+  let host = '';
+  let portStr = '';
+  const needVal = ['-w', '-s', '-p', '-i', '-q', '-X', '-x', '-I', '-O', '-T', '-V', '-W', '-M', '-m', '-e', '-C', '-P'];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t.startsWith('-') && t.length > 1 && !/^-\d+$/.test(t)) {
+      if (t.includes('v')) verbose = true;
+      if (needVal.includes(t)) { i++; continue; }
+      if (/^-[46cDdFhklNnrStUuvz]+$/.test(t)) continue;
+      line(`nc: invalid option -- '${esc(t.replace(/^-+/, '').slice(0, 1))}'`);
+      line('usage: nc [-46cDdFhklNnrStUuvz] [-C cert] [-e name] [-I length] [-i interval] [-M ttl] [-m minttl] [-O length] [-P proxy_username] [-p source_port] [-q seconds] [-s source] [-T keyword] [-V rtable] [-W recvlimit] [-w timeout] [-X proxy_protocol] [-x proxy_address[:port]] [destination] [port]');
+      cue('err');
+      return;
+    }
+    if (!host) host = t.toLowerCase();
+    else if (!portStr) portStr = t;
+  }
+  if (!host || !portStr) {
+    line('usage: nc [-46cDdFhklNnrStUuvz] [destination] [port]');
+    cue('err');
+    return;
+  }
+  const port = Number(portStr);
+  if (!Number.isInteger(port) || port < 1 || port > 65535) {
+    line(`nc: port number invalid: ${esc(portStr)}`);
+    cue('err');
+    return;
+  }
+  const st = resolveHostTarget(host);
+  if (!st) {
+    line(`nc: getaddrinfo for host "${esc(host)}" port ${port}: Name or service not known`);
+    cue('err');
+    return;
+  }
+  const prof = hostProfile(st.ip);
+  let open = false;
+  let svc = 'tcp';
+  if (st.facts) {
+    open = port === 80 || port === 443 || port === 8080;
+    svc = port === 443 ? 'https' : 'http';
+  } else if (!prof.down) {
+    const p = prof.ports.find((x) => x.num === port);
+    if (p) {
+      open = true;
+      svc = p.svc.split('/')[0];
+    }
+  }
+  if (open) {
+    if (verbose) line(`Connection to ${st.ip} ${port} port [tcp/${svc}] succeeded!`);
+    return;
+  }
+  if (prof.down && !st.facts) line(`nc: connect to ${esc(st.ip)} port ${port} (tcp) failed: Operation timed out`);
+  else line(`nc: connect to ${esc(st.ip)} port ${port} (tcp) failed: Connection refused`);
+  cue('err');
+}
+
+function cmdWhatweb(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let url = '';
+  const needVal = ['-a', '--aggression', '-U', '--user-agent', '--log', '--max-threads', '-t'];
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (needVal.includes(t)) { i++; continue; }
+    if (/^-a\d+$/.test(t) || ['-q', '--no-errors', '-v', '--verbose', '--color=never'].includes(t)) continue;
+    if (t.startsWith('-')) {
+      line(`whatweb: error: no such option: ${esc(t)}`);
+      cue('err');
+      return;
+    }
+    if (!url) url = t;
+  }
+  if (!url) {
+    line('whatweb: error: missing URL');
+    line('Usage: whatweb [options] <URLs>');
+    cue('err');
+    return;
+  }
+  const raw = url.replace(/^[a-z]+:\/\//i, '');
+  const host = raw.split('/')[0].replace(/:\d+$/, '').toLowerCase();
+  const st = resolveHostTarget(host);
+  if (!st) {
+    line(`[!] unable to resolve: ${esc(host)}`);
+    cue('err');
+    return;
+  }
+  if (st.facts) {
+    const f = st.facts;
+    line(`${esc(url.replace(/\/$/, ''))} [200 OK] Country[United States][US], IP[${f.ip}], Title[${esc(f.title)}], HTTPServer[${esc(f.server)}], X-Powered-By[${esc(f.powered)}], Script[jquery/${f.jq}], Strict-Transport-Security[max-age=31536000]`);
+    return;
+  }
+  const prof = hostProfile(st.ip);
+  if (prof.down) {
+    line(`[!] unable to resolve: ${esc(host)}`);
+    cue('err');
+    return;
+  }
+  line(`http://${esc(host)}/ [200 OK] IP[${st.ip}], Title[Nexus Corp | Employee Portal], HTTPServer[${esc(prof.distro ? prof.distro.web : 'nginx/1.18.0 (Ubuntu)')}], X-Powered-By[PHP/8.1.2], Cookies[PHPSESSID], HTML5, Script[jquery/3.6.4]`);
+}
+
+function syslogStamp(d = new Date()) {
+  const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+  return `${months[d.getMonth()]} ${String(d.getDate()).padStart(2, ' ')} ${nowTime(d)}`;
+}
+
+function makeAuthLine(i) {
+  const h = Math.abs(hashStr('auth:' + i + ':' + dayKey()));
+  const pid = 1900 + ((h >> 3) % 2300);
+  const port = 40000 + ((h >> 7) % 24000);
+  const pool = [
+    `kali sshd[${pid}]: Failed password for invalid user admin from 10.10.14.5 port ${port} ssh2`,
+    `kali sshd[${pid}]: Invalid user oracle from 10.10.14.5 port ${port}`,
+    `kali sshd[${pid}]: Connection closed by invalid user admin 10.10.14.5 port ${port} [preauth]`,
+    `kali sudo:     root : TTY=pts/0 ; PWD=/root ; USER=root ; COMMAND=/usr/bin/nmap -sV ${state.target.ip}`,
+    'kali kernel: [ 4821.193847] tun0: Renamed to tun0',
+    `kali systemd[1]: Started Session ${10 + (i % 8)} of user root.`,
+    `kali fail2ban.filter[912]: INFO [sshd] Found 10.10.14.5 - ${nowTime()}`,
+    `kali CRON[${pid}]: (root) CMD (/usr/local/bin/blackout --check >/dev/null 2>&1)`,
+  ];
+  return `${syslogStamp()} ${pool[i % pool.length]}`;
+}
+
+async function cmdTail(ctx, rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  let follow = false;
+  let n = 10;
+  let file = '/var/log/auth.log';
+  for (let i = 0; i < toks.length; i++) {
+    const t = toks[i];
+    if (t === '-f' || t === '-F') { follow = true; continue; }
+    if (t === '-n') { n = Math.max(1, Math.min(40, Number(toks[++i]) || 10)); continue; }
+    if (/^-\d+$/.test(t)) { n = Math.max(1, Math.min(40, Number(t.slice(1)) || 10)); continue; }
+    if (t.startsWith('-')) {
+      line(`tail: invalid option -- '${esc(t.slice(1, 2))}'`);
+      line('usage: tail [-f] [-n lines] [file]');
+      cue('err');
+      return;
+    }
+    file = t;
+  }
+  if (file !== '/var/log/auth.log' && file !== 'auth.log') {
+    line(`tail: cannot open '${esc(file)}' for reading: No such file or directory`);
+    cue('err');
+    return;
+  }
+  for (let i = 0; i < n; i++) line('<d>' + esc(makeAuthLine(i)) + '</d>');
+  if (!follow) return;
+  let i = n;
+  for (;;) {
+    await ctx.wait(700 + Math.random() * 1500);
+    line('<d>' + esc(makeAuthLine(i)) + '</d>');
+    i++;
+  }
+}
+
+function cmdArp(rest) {
+  const toks = rest.split(/\s+/).filter(Boolean);
+  if (toks[0] && !['-a', '-n', '-an', '-v', '-vn'].includes(toks[0])) {
+    line('Usage: arp [-vn] [-H type] [-i if] -a [hostname]');
+    cue('err');
+    return;
+  }
+  const prof = hostProfile(state.target.ip);
+  const mac = prof.mac ? prof.mac.split(' ')[0].toLowerCase() : '00:0c:29:6f:4b:1d';
+  line('_gateway (10.8.0.1) at 02:42:ac:11:00:01 [ether] on tun0');
+  line(`? (${state.target.ip}) at ${mac} [ether] on eth0`);
+  line('? (10.10.14.1) at 00:50:56:c0:00:08 [ether] on eth0');
+  line('? (10.10.14.2) at 00:0c:29:8a:1f:22 [ether] on eth0');
+}
+
+function cmdIpRoute() {
+  line('default via 10.8.0.1 dev tun0 proto static metric 50');
+  line('default via 10.10.14.1 dev eth0 proto dhcp src 10.10.14.5 metric 100');
+  line('10.8.0.0/24 dev tun0 proto kernel scope link src 10.8.0.14');
+  line('10.66.0.14 dev wg0 proto kernel scope link src 10.66.0.14 metric 500');
+  line('10.10.14.0/24 dev eth0 proto kernel scope link src 10.10.14.5 metric 100');
+}
+
+function cmdRouteN() {
+  line('Kernel IP routing table');
+  line('Destination     Gateway         Genmask         Flags Metric Ref    Use Iface');
+  line('0.0.0.0         10.8.0.1        0.0.0.0         UG    50     0        0 tun0');
+  line('0.0.0.0         10.10.14.1      0.0.0.0         UG    100    0        0 eth0');
+  line('10.8.0.0        0.0.0.0         255.255.255.0   U     0      0        0 tun0');
+  line('10.10.14.0      0.0.0.0         255.255.255.0   U     100    0        0 eth0');
+}
+
+function cmdSs() {
+  line('Netid State  Recv-Q Send-Q Local Address:Port   Peer Address:Port  Process');
+  line('tcp   LISTEN 0      128    127.0.0.1:9050       0.0.0.0:*          users:(("tor",pid=712,fd=6))');
+  line('tcp   LISTEN 0      4096   0.0.0.0:22           0.0.0.0:*          users:(("sshd",pid=812,fd=3))');
+  line('udp   UNCONN 0      0      10.8.0.14:68         0.0.0.0:*          users:(("systemd-network",pid=402,fd=19))');
+  if (state.sessions.length) {
+    const s = state.sessions[0];
+    line(`tcp   ESTAB  0      0      10.8.0.14:4444       ${s.ip}:${s.port}        users:(("msfconsole",pid=48213,fd=11))`);
+  }
+  if (state.mode && state.mode.type === 'ssh') {
+    line(`tcp   ESTAB  0      0      10.8.0.14:52344      ${state.mode.ip}:22       users:(("ssh",pid=49310,fd=5))`);
+  }
+}
+
+function cmdCatFile(path) {
+  if (path === '/etc/hosts') {
+    line('127.0.0.1\tlocalhost');
+    line('127.0.1.1\tkali');
+    blank();
+    line('::1\tlocalhost ip6-localhost ip6-loopback');
+    line(`${LOCAL_IP}\tkali.nullpoint.local kali`);
+    line(`${state.target.ip}\t${state.target.host} nexus.corp.local`);
+    return;
+  }
+  if (path === '/etc/hostname') { line('kali'); return; }
+  if (path === '/etc/resolv.conf') {
+    line('# Generated by NetworkManager');
+    line('nameserver 10.8.0.1');
+    line('nameserver 1.1.1.1');
+    return;
+  }
+  if (path === '/etc/passwd') {
+    line('root:x:0:0:root:/root:/bin/bash');
+    line('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin');
+    line('kali:x:1000:1000:kali:/home/kali:/bin/zsh');
+    return;
+  }
+  if (path === '/etc/os-release') {
+    line('PRETTY_NAME="Kali GNU/Linux Rolling"');
+    line('NAME="Kali GNU/Linux"');
+    line('VERSION_ID="2026.3"');
+    line('VERSION_CODENAME=kali-rolling');
+    line('ID=kali');
+  }
+}
+
+function runRealCommand(first, rest) {
+  if (first === 'cat') {
+    const p = rest.split(/\s+/)[0] || '';
+    if (['/etc/hosts', '/etc/hostname', '/etc/os-release', '/etc/resolv.conf', '/etc/passwd'].includes(p)) {
+      cmdCatFile(p);
+      showPrompt();
+      return true;
+    }
+    return false;
+  }
+  if (first === 'ip') {
+    const a = rest.split(/\s+/).filter(Boolean);
+    if (a[0] === 'route') { cmdIpRoute(); showPrompt(); return true; }
+    if (a[0] === 'r') { cmdRouteN(); showPrompt(); return true; }
+    return false;
+  }
+  if (first === 'route') {
+    cmdRouteN();
+    showPrompt();
+    return true;
+  }
+  if (first === 'arp') { cmdArp(rest); showPrompt(); return true; }
+  if (first === 'ss') { cmdSs(); showPrompt(); return true; }
+  if (first === 'tail') { startRun((ctx) => cmdTail(ctx, rest)); return true; }
+  if (first === 'whois') { cmdWhois(rest); showPrompt(); return true; }
+  if (first === 'dig') { cmdDig(rest); showPrompt(); return true; }
+  if (first === 'nslookup') { cmdNslookup(rest); showPrompt(); return true; }
+  if (first === 'curl') { cmdCurl(rest); showPrompt(); return true; }
+  if (first === 'ping') { cmdPing(rest); showPrompt(); return true; }
+  if (first === 'traceroute' || first === 'tracert') { cmdTraceroute(rest); showPrompt(); return true; }
+  if (first === 'nc' || first === 'ncat' || first === 'netcat') { cmdNc(rest); showPrompt(); return true; }
+  if (first === 'whatweb') { cmdWhatweb(rest); showPrompt(); return true; }
+  if (first === 'bot') { cmdBot(rest); showPrompt(); return true; }
+  if (first === 'nmap') { startRun((ctx) => cmdNmap(ctx, rest)); return true; }
+  if (first === 'sqlmap') { startRun((ctx) => cmdSqlmap(ctx, rest)); return true; }
+  if (first === 'hydra') { startRun((ctx) => cmdHydra(ctx, rest)); return true; }
+  if (first === 'msfconsole' || first === 'msf') { startRun((ctx) => cmdMsfconsole(ctx, rest)); return true; }
+  if (first === 'ssh') { startRun((ctx) => cmdSsh(ctx, rest)); return true; }
+  return false;
+}
+
 function initDashboard() {
   if (!state.nodes.length) {
     addNode('gateway', '10.8.0.1', 'tun0', 'gw');
@@ -3852,6 +6167,8 @@ function initDashboard() {
   setInterval(tickTraffic, 420);
 }
 
+loadSession();
 initDashboard();
+setInterval(saveSession, 1500);
 
 boot();

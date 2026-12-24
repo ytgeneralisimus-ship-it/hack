@@ -7,6 +7,9 @@ import re
 import shutil
 import zlib
 import math
+import json
+import shlex
+import difflib
 
 if os.name == 'nt':
     os.system('')
@@ -2018,6 +2021,13 @@ STATE = {
     'pwned': False,
     'wiped': False,
     'loot': None,
+    'cred': None,
+    'last_scan': None,
+    'mode': None,
+    'sessions': [],
+    'history': [],
+    'downloaded': [],
+    'sess_seq': 0,
 }
 
 GLYPHS = {
@@ -2280,14 +2290,24 @@ def download_progress(total, seconds, total_label=None):
     delay = seconds / steps
     clear = '\033[K' if TTY else '        '
     seq = [i / steps for i in range(1, steps)] + [0.98] * 9 + [1.0]
-    for p in seq:
-        text = f'{blue("[*]")} Downloaded {total * p:.2f} MiB of {label} ({p * 100:.1f}%)'
+    size_mb = total * 1.048576
+    for idx, p in enumerate(seq):
+        if p < 0.98:
+            el = max(0.1, (p / 0.98) * seconds * 0.8)
+            rate = size_mb * p / el
+            eta = max(1, int(seconds - el))
+            suffix = f' {rate:.1f} MB/s  ETA 0:{eta:02d}'
+        elif p < 1.0:
+            rate = 0.2 + random.random() * 0.3
+            suffix = f' {rate:.1f} MB/s  stalled, retrying chunk {19470 + idx}...'
+        else:
+            suffix = ' 12.8 MB/s  ETA 0:00'
+        text = f'{blue("[*]")} Downloaded {total * p:.2f} MiB of {label} ({p * 100:.1f}%)' + suffix
         sys.stdout.write('\r' + text + clear)
         sys.stdout.flush()
         wait(delay)
     sys.stdout.write('\n')
     sys.stdout.flush()
-
 
 def cmd_target(rest):
     if not rest:
@@ -2309,16 +2329,15 @@ def cmd_target(rest):
     STATE['host'] = host
     STATE['pwned'] = False
     STATE['wiped'] = False
+    STATE['cred'] = None
+    STATE['last_scan'] = None
+    STATE['sessions'] = []
+    STATE['mode'] = None
     print(green('[+]') + f' target updated: {ip}  ({host})')
-
 
 def cmd_recon():
     ip = STATE['ip']
     host = STATE['host']
-    rng = random.Random(hash_str('recon:' + ip + ':' + day_key()))
-    lat = f'{0.028 + rng.random() * 0.05:.3f}'
-    mac = rand_mac(rng)
-    scan_secs = f'{31 + rng.random() * 19:.2f}'
     print(dim('[proxychains] config file found: /etc/proxychains4.conf'))
     wait(0.14 + random.random() * 0.16)
     print(dim('[proxychains] preloading /usr/lib/x86_64-linux-gnu/libproxychains.so.4'))
@@ -2332,77 +2351,7 @@ def cmd_recon():
     wait(0.62 + random.random() * 0.7)
     scripted(f'proxychains4 -q nmap -sS -sV -O -p- --min-rate 1500 {ip}')
     wait(0.38 + random.random() * 0.42)
-    print(f'Starting Nmap 7.95 ( https://nmap.org ) at {now_date()} {tz_name()}')
-    wait(0.5 + random.random() * 0.6)
-    print(blue('[ * ]') + f' 8.31% done; ETC: {now_time()} (0:00:24 remaining)')
-    wait(0.7 + random.random() * 0.9)
-    print(yellow('[!]') + f' connection to {ip}:25 timed out, retrying in 2s ...')
-    wait(1.65 + random.random() * 0.9)
-    print(blue('[ * ]') + f' 47.62% done; ETC: {now_time()} (0:00:13 remaining)')
-    wait(0.62 + random.random() * 0.8)
-    print(yellow('[!]') + f' Warning: rate limit detected on {ip}:443, throttling to 750 pkt/s')
-    wait(0.54 + random.random() * 0.62)
-    print(blue('[ * ]') + ' 96.15% done; ETC: 0:00:02 (0:00:01 remaining)')
-    wait(0.78 + random.random() * 0.9)
-    print(f'Completed SYN Stealth Scan at {now_time()}, {scan_secs}s elapsed (65535 total ports)')
-    wait(0.24 + random.random() * 0.32)
-    print(f'Initiating Service scan at {now_time()}')
-    wait(0.9 + random.random() * 0.8)
-    print()
-    print(f'Nmap scan report for {host} ({ip})')
-    print(f'Host is up ({lat}s latency).')
-    wait(0.18 + random.random() * 0.22)
-    print('Not shown: 65528 filtered tcp ports (no-response)')
-    print(white('PORT      STATE SERVICE     VERSION'))
-    ports = [
-        ('22/tcp', 'open', 'ssh', 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6 (Ubuntu Linux; protocol 2.0)'),
-        ('25/tcp', 'open', 'smtp', 'Postfix smtpd'),
-        ('80/tcp', 'open', 'http', 'nginx 1.18.0 (Ubuntu)'),
-        ('443/tcp', 'open', 'ssl/http', 'nginx 1.18.0 (Ubuntu)'),
-        ('3306/tcp', 'open', 'mysql', 'MySQL 8.0.35'),
-        ('8080/tcp', 'open', 'http-proxy', 'Squid 5.7'),
-    ]
-    for port, st, svc, ver in ports:
-        print(f'{port:<10}{st:<6}{svc:<12}{ver}')
-        wait(0.18 + random.random() * 0.42)
-        if port == '443/tcp':
-            wait(0.42 + random.random() * 0.6)
-            print(yellow('[!]') + f' Warning: {ip}:443 returned incomplete header, retrying in 2s')
-            wait(1.3 + random.random() * 0.7)
-    wait(0.36 + random.random() * 0.48)
-    print(f'MAC Address: {mac}')
-    wait(0.22 + random.random() * 0.26)
-    print('Device type: general purpose')
-    print('Running: Linux 4.X|5.X')
-    print('OS CPE: cpe:/o:linux:linux_kernel:4 cpe:/o:linux:linux_kernel:5')
-    wait(0.16 + random.random() * 0.22)
-    print('OS details: Linux 4.15 - 5.15')
-    print('Network Distance: 5 hops')
-    print('Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel')
-    wait(0.42 + random.random() * 0.48)
-    print(yellow('[!]') + ' OSScan results may be unreliable because we could not find at least 1 open and 1 closed port')
-    wait(0.32 + random.random() * 0.3)
-    print('Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .')
-    print()
-    wait(0.52 + random.random() * 0.7)
-    print(white(f'traceroute to {ip} ({ip}), 30 hops max, 60 byte packets'))
-    hops = [
-        ' 1  _gateway (10.8.0.1)  0.842 ms  0.791 ms  0.770 ms',
-        ' 2  edge-ams1.m247.net (185.244.25.1) [Amsterdam, NL - AS9009 M247]  12.41 ms  12.38 ms  12.44 ms',
-        f' 3  {PROXY_CHAIN[1]["rdns"]} ({PROXY_CHAIN[1]["ip"]}) [{PROXY_CHAIN[1]["city"]}, {PROXY_CHAIN[1]["cc"]} - {PROXY_CHAIN[1]["asn"]}]  18.27 ms  18.31 ms  18.22 ms',
-        f' 4  {PROXY_CHAIN[2]["rdns"]} ({PROXY_CHAIN[2]["ip"]}) [{PROXY_CHAIN[2]["city"]}, {PROXY_CHAIN[2]["cc"]} - {PROXY_CHAIN[2]["asn"]}]  24.86 ms  24.71 ms  24.90 ms',
-        f' 5  {PROXY_CHAIN[3]["rdns"]} ({PROXY_CHAIN[3]["ip"]}) [{PROXY_CHAIN[3]["city"]}, {PROXY_CHAIN[3]["cc"]} - {PROXY_CHAIN[3]["asn"]}]  27.42 ms  27.38 ms  27.51 ms',
-        ' 6  * * *',
-        f' 7  {host} ({ip})  41.22 ms  41.08 ms  40.97 ms',
-    ]
-    for h in hops:
-        print(dim(h))
-        wait(0.13 + random.random() * 0.32)
-    wait(0.48 + random.random() * 0.62)
-    print(f'Nmap done: 1 IP address (1 host up) scanned in {scan_secs} seconds')
-    print()
-    wait(0.38 + random.random() * 0.3)
-
+    scan_host(ip, host)
 
 def cmd_install(rest):
     raw = rest.split()
@@ -2426,6 +2375,14 @@ def cmd_install(rest):
     wait(0.18 + random.random() * 0.22)
     for name in missing:
         print(red(f'E: Unable to locate package {name}'))
+        matches = difflib.get_close_matches(name, list(APT_PKGS.keys()), n=1, cutoff=0.6)
+        if not matches:
+            for cand in APT_PKGS:
+                if sorted(cand) == sorted(name):
+                    matches = [cand]
+                    break
+        if matches:
+            print(dim(f'[!] did you mean: {matches[0]} ?'))
         wait(0.12 + random.random() * 0.12)
     if not pkgs:
         return
@@ -2487,6 +2444,7 @@ def cmd_breach():
     tok1 = rand_chars(rng, '0123456789abcdef', 64)
     tok2 = rand_chars(rng, '0123456789abcdef', 64)
     sess_port = 48000 + int(rng.random() * 10000)
+    prof = host_profile(ip)
 
     def ascii_table(headers, rows):
         widths = [max(len(str(h)), *(len(str(r[i])) for r in rows)) for i, h in enumerate(headers)]
@@ -2542,9 +2500,9 @@ def cmd_breach():
     print('---')
     wait(0.36 + random.random() * 0.38)
     slog('INFO', 'the back-end DBMS is MySQL', 0.17)
-    print('web server operating system: Linux Ubuntu 22.04 (jammy)')
-    print('web application technology: nginx 1.18.0, PHP 8.1.2')
-    print('back-end DBMS: MySQL >= 8.0.35')
+    print(f'web server operating system: Linux {prof["os_name"]} ({prof["codename"]})')
+    print(f'web application technology: {prof["web_short"]}, {prof["php"].replace("PHP/", "PHP ")}')
+    print(f'back-end DBMS: {prof["dbms"]}')
     wait(0.24 + random.random() * 0.28)
     slog('INFO', 'fetching database names', 0.3)
     print('available databases [5]:')
@@ -2628,6 +2586,7 @@ def cmd_breach():
     print(green('[22][ssh]') + f' host: {ip}   login: ' + bold('admin') + '   password: ' + bold('N3xus@2026!'))
     wait(0.62 + random.random() * 0.52)
     print(green('1 of 1 target successfully completed, 1 valid password found'))
+    STATE['cred'] = {'user': 'admin', 'password': 'N3xus@2026!'}
     print(f'Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at {now_date()}')
     print('[INFO] session log saved to /root/.hydra/ssh.log')
     print()
@@ -2699,7 +2658,7 @@ def cmd_breach():
     wait(0.28 + random.random() * 0.22)
     type_at(mp, 'sysinfo')
     print(f'Computer        : {host}')
-    print('OS              : Ubuntu 22.04 (Linux 5.15.0-91-generic)')
+    print(f'OS              : {prof["os_name"]} (Linux {prof["kernel"]})')
     print('Architecture    : x64')
     print('Language        : en_US')
     print('Domain          : WORKGROUP')
@@ -2777,6 +2736,8 @@ def cmd_wipe():
     print(yellow('[!]') + ' journald rotated /var/log/syslog during overwrite, retrying in 2s ...')
     wait(1.5 + random.random() * 0.5)
     print(green('[+]') + ' shell history                  cleared')
+    STATE['history'].clear()
+    STATE['downloaded'] = []
     wait(0.22)
     print(bold('[blackout]') + f' 13 artifacts erased, 74.9 MB overwritten, 0 errors, {now_time()}')
     STATE['wiped'] = True
@@ -2786,21 +2747,54 @@ def cmd_wipe():
 
 def cmd_demo():
     cmd_recon()
-    wait(0.65 + random.random() * 0.55)
+    wait(2.4 + random.random() * 1.6)
     cmd_breach()
-    wait(0.55 + random.random() * 0.45)
+    wait(2.4 + random.random() * 1.6)
     cmd_wipe()
-
 
 def cmd_status():
     print(cyan('opstat 2.0') + ' - operation summary')
     wait(0.18)
     print(f'  target    {STATE["ip"]}  ({STATE["host"]})')
-    print('  services  22, 25, 80, 443, 3306, 8080')
+    last = STATE.get('last_scan')
+    if last and last.get('ip') == STATE['ip']:
+        if not last.get('up'):
+            svc = dim('unreachable (host seems down)')
+        elif last.get('ports'):
+            svc = ', '.join(p[0].split('/')[0] for p in last['ports'])
+        else:
+            svc = dim('none')
+    elif not is_private_ip(STATE['ip']):
+        svc = dim('unreachable')
+    else:
+        svc = dim('none (run recon)')
+    print(f'  services  {svc}')
     print(f'  tunnel    tun0 {TUN_IP} (wg0 {WG_IP}) -> {len(PROXY_CHAIN)} proxy hops (' + '/'.join(h['cc'] for h in PROXY_CHAIN) + ')')
-    print('  vector    sqlhammer -> keyhydra -> shellforge')
+    if STATE['pwned']:
+        vec = 'sqlhammer -> keyhydra -> shellforge'
+    elif last and last.get('ports'):
+        vec = 'ghostrecon (recon only)'
+    else:
+        vec = dim('none')
+    print(f'  vector    {vec}')
+    sess = active_session()
+    if sess:
+        if sess.get('type') == 'meterpreter':
+            stext = f'meterpreter {sess["id"]} - {sess.get("lhost", TUN_IP)}:{sess.get("lport", "4444")} -> {sess["ip"]}:{sess["port"]}'
+        else:
+            stext = f'ssh {sess.get("info", "admin@" + STATE["host"])}'
+    else:
+        stext = dim('none')
+    print(f'  session   {stext}')
     access = green('root (uid=0)') if STATE['pwned'] else dim('none')
-    loot = '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB' if STATE['pwned'] else dim('none')
+    if STATE['loot'] and STATE['loot'].get('items'):
+        loot = f'/root/loot/{len(STATE["loot"]["items"])} files ({STATE["loot"]["domain"]})'
+    elif STATE['pwned']:
+        loot = '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB'
+    else:
+        loot = dim('none')
+    if STATE.get('downloaded'):
+        loot = loot + f'  +{len(STATE["downloaded"])} downloaded'
     if STATE['wiped']:
         traces = green('clean')
     elif STATE['pwned']:
@@ -2812,7 +2806,6 @@ def cmd_status():
     print(f'  traces    {traces}')
     wait(0.15)
     print()
-
 
 def lookup_site(domain):
     parts = domain.split('.')
@@ -2866,6 +2859,2323 @@ def gov_body(name, subject, org):
     ])
 
 
+DISTROS = [
+    {'name': 'Ubuntu 22.04', 'codename': 'jammy', 'kernel': '5.15.0-91-generic', 'running': 'Linux 4.X|5.X', 'cpe': 'cpe:/o:linux:linux_kernel:4 cpe:/o:linux:linux_kernel:5', 'details': 'Linux 4.15 - 5.15', 'service': 'OS: Linux; CPE: cpe:/o:linux:linux_kernel', 'ssh': 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6 (Ubuntu Linux; protocol 2.0)', 'ssh_ver': '8.9p1'},
+    {'name': 'Ubuntu 20.04', 'codename': 'focal', 'kernel': '5.4.0-176-generic', 'running': 'Linux 4.X|5.X', 'cpe': 'cpe:/o:linux:linux_kernel:5', 'details': 'Linux 5.4.0 - 5.15.0', 'service': 'OS: Linux; CPE: cpe:/o:linux:linux_kernel', 'ssh': 'OpenSSH 8.2p1 Ubuntu 4ubuntu0.11 (Ubuntu Linux; protocol 2.0)', 'ssh_ver': '8.2p1'},
+    {'name': 'Ubuntu 24.04', 'codename': 'noble', 'kernel': '6.8.0-45-generic', 'running': 'Linux 6.X', 'cpe': 'cpe:/o:linux:linux_kernel:6', 'details': 'Linux 6.8.0 - 6.11.0', 'service': 'OS: Linux; CPE: cpe:/o:linux:linux_kernel', 'ssh': 'OpenSSH 9.6p1 Ubuntu 3ubuntu13.5 (Ubuntu Linux; protocol 2.0)', 'ssh_ver': '9.6p1'},
+    {'name': 'Debian 12', 'codename': 'bookworm', 'kernel': '6.1.0-25-amd64', 'running': 'Linux 5.X|6.X', 'cpe': 'cpe:/o:linux:linux_kernel:6', 'details': 'Linux 6.1.0 - 6.12.0', 'service': 'OS: Linux; CPE: cpe:/o:linux:linux_kernel', 'ssh': 'OpenSSH 9.2p1 Debian 2+deb12u3 (protocol 2.0)', 'ssh_ver': '9.2p1'},
+    {'name': 'Debian 11', 'codename': 'bullseye', 'kernel': '5.10.0-32-amd64', 'running': 'Linux 4.X|5.X', 'cpe': 'cpe:/o:linux:linux_kernel:5', 'details': 'Linux 5.10.0 - 5.15.0', 'service': 'OS: Linux; CPE: cpe:/o:linux:linux_kernel', 'ssh': 'OpenSSH 8.4p1 Debian 5+deb11u3 (protocol 2.0)', 'ssh_ver': '8.4p1'},
+    {'name': 'Rocky Linux 9.4', 'codename': 'Blue Onyx', 'kernel': '5.14.0-427.13.1.el9_4.x86_64', 'running': 'Linux 5.X', 'cpe': 'cpe:/o:rocky:rocky_linux:9', 'details': 'Linux 5.14.0 - 5.14.0', 'service': 'OS: Linux; CPE: cpe:/o:rocky:rocky_linux:9', 'ssh': 'OpenSSH 8.7 (protocol 2.0)', 'ssh_ver': '8.7'},
+]
+WEB_SERVERS = [
+    {'nmap': 'nginx 1.18.0 (Ubuntu)', 'http': 'nginx/1.18.0 (Ubuntu)', 'short': 'nginx 1.18.0', 'php': 'PHP/8.1.2', 'php_ver': '8.1.2'},
+    {'nmap': 'nginx 1.24.0 (Ubuntu)', 'http': 'nginx/1.24.0 (Ubuntu)', 'short': 'nginx 1.24.0', 'php': 'PHP/8.2.13', 'php_ver': '8.2.13'},
+    {'nmap': 'Apache/2.4.52 (Ubuntu)', 'http': 'Apache/2.4.52 (Ubuntu)', 'short': 'Apache 2.4.52', 'php': 'PHP/8.1.2', 'php_ver': '8.1.2'},
+    {'nmap': 'Apache/2.4.58 (Ubuntu)', 'http': 'Apache/2.4.58 (Ubuntu)', 'short': 'Apache 2.4.58', 'php': 'PHP/8.3.2', 'php_ver': '8.3.2'},
+]
+MYSQL_VARIANTS = [
+    {'banner': 'MySQL 8.0.35', 'ver': '8.0.35', 'dbms': 'MySQL >= 8.0.35'},
+    {'banner': 'MariaDB 10.11.6', 'ver': '10.11.6', 'dbms': 'MariaDB >= 10.11.6'},
+]
+SERVICE_POOL = [
+    ('25/tcp', 'smtp', 'Postfix smtpd'),
+    ('8080/tcp', 'http-proxy', 'Squid 5.7'),
+    ('5432/tcp', 'postgresql', 'PostgreSQL 15.4'),
+    ('6379/tcp', 'redis', 'Redis 7.0.15'),
+    ('27017/tcp', 'mongodb', 'MongoDB 6.0.12'),
+    ('21/tcp', 'ftp', 'vsftpd 3.0.5'),
+    ('53/tcp', 'domain', 'ISC BIND 9.18.24'),
+    ('143/tcp', 'imap', 'Dovecot imapd'),
+    ('993/tcp', 'imaps', 'Dovecot imapd (SSL)'),
+    ('5900/tcp', 'vnc', 'VNC (protocol 3.8)'),
+    ('9200/tcp', 'http', 'Elasticsearch 8.12.2 REST API'),
+    ('11211/tcp', 'memcache', 'Memcached 1.6.18'),
+]
+PORT_SERVICES = {
+    21: 'ftp', 22: 'ssh', 25: 'smtp', 53: 'domain', 80: 'http', 143: 'imap', 443: 'https',
+    993: 'imaps', 3306: 'mysql', 5432: 'postgresql', 5900: 'vnc', 6379: 'redis', 8080: 'http-proxy',
+    8443: 'https', 9200: 'http', 11211: 'memcache', 27017: 'mongodb',
+}
+
+
+def is_private_ip(ip):
+    try:
+        p = [int(x) for x in ip.split('.')]
+    except Exception:
+        return False
+    if len(p) != 4 or any(x < 0 or x > 255 for x in p):
+        return False
+    if p[0] == 10:
+        return True
+    if p[0] == 172 and 16 <= p[1] <= 31:
+        return True
+    if p[0] == 192 and p[1] == 168:
+        return True
+    return False
+
+
+def port_num(label):
+    return int(label.split('/')[0])
+
+
+def host_profile(ip):
+    if ip == DEFAULT_TARGET_IP:
+        d = DISTROS[0]
+        w = WEB_SERVERS[0]
+        m = MYSQL_VARIANTS[0]
+        return {
+            'ip': ip, 'private': True, 'os_name': d['name'], 'codename': d['codename'], 'kernel': d['kernel'],
+            'running': d['running'], 'cpe': d['cpe'], 'details': d['details'], 'service': d['service'],
+            'ssh': d['ssh'], 'ssh_ver': d['ssh_ver'], 'web_nmap': w['nmap'], 'web_http': w['http'],
+            'web_short': w['short'], 'php': w['php'], 'php_ver': w['php_ver'], 'mysql_banner': m['banner'],
+            'mysql_ver': m['ver'], 'dbms': m['dbms'],
+            'ports': [
+                ('22/tcp', 'ssh', d['ssh']),
+                ('25/tcp', 'smtp', 'Postfix smtpd'),
+                ('80/tcp', 'http', w['nmap']),
+                ('443/tcp', 'ssl/http', w['nmap']),
+                ('3306/tcp', 'mysql', m['banner']),
+                ('8080/tcp', 'http-proxy', 'Squid 5.7'),
+            ],
+        }
+    if not is_private_ip(ip):
+        return {'ip': ip, 'private': False, 'ports': []}
+    rng = random.Random(hash_str('host:' + ip))
+    d = DISTROS[int(rng.random() * len(DISTROS))]
+    w = WEB_SERVERS[int(rng.random() * len(WEB_SERVERS))]
+    m = MYSQL_VARIANTS[int(rng.random() * len(MYSQL_VARIANTS))]
+    choice = [[80, 443], [80, 443], [80], [443], [80, 443, 8080], [443, 8443], [80, 443, 8443]][int(rng.random() * 7)]
+    rows = {'22': ('22/tcp', 'ssh', d['ssh'])}
+    for p in choice:
+        if p == 443:
+            rows['443'] = ('443/tcp', 'ssl/http', w['nmap'])
+        elif p == 8443:
+            rows['8443'] = ('8443/tcp', 'ssl/http', w['nmap'])
+        else:
+            rows[str(p)] = (f'{p}/tcp', 'http', w['nmap'])
+    used = {int(k) for k in rows}
+    pool = [row for row in SERVICE_POOL if port_num(row[0]) not in used] + [('3306/tcp', 'mysql', m['banner'])]
+    pool = [row for row in pool if port_num(row[0]) not in used]
+    k = 4 + int(rng.random() * 4)
+    for _ in range(min(k, len(pool))):
+        row = pool.pop(int(rng.random() * len(pool)))
+        rows[str(port_num(row[0]))] = row
+    ports = [rows[key] for key in sorted(rows, key=lambda x: int(x))]
+    return {
+        'ip': ip, 'private': True, 'os_name': d['name'], 'codename': d['codename'], 'kernel': d['kernel'],
+        'running': d['running'], 'cpe': d['cpe'], 'details': d['details'], 'service': d['service'],
+        'ssh': d['ssh'], 'ssh_ver': d['ssh_ver'], 'web_nmap': w['nmap'], 'web_http': w['http'],
+        'web_short': w['short'], 'php': w['php'], 'php_ver': w['php_ver'], 'mysql_banner': m['banner'],
+        'mysql_ver': m['ver'], 'dbms': m['dbms'], 'ports': ports,
+    }
+
+
+def traceroute_lines(ip, host):
+    return [
+        ' 1  _gateway (10.8.0.1)  0.842 ms  0.791 ms  0.770 ms',
+        ' 2  edge-ams1.m247.net (185.244.25.1) [Amsterdam, NL - AS9009 M247]  12.41 ms  12.38 ms  12.44 ms',
+        f' 3  {PROXY_CHAIN[1]["rdns"]} ({PROXY_CHAIN[1]["ip"]}) [{PROXY_CHAIN[1]["city"]}, {PROXY_CHAIN[1]["cc"]} - {PROXY_CHAIN[1]["asn"]}]  18.27 ms  18.31 ms  18.22 ms',
+        f' 4  {PROXY_CHAIN[2]["rdns"]} ({PROXY_CHAIN[2]["ip"]}) [{PROXY_CHAIN[2]["city"]}, {PROXY_CHAIN[2]["cc"]} - {PROXY_CHAIN[2]["asn"]}]  24.86 ms  24.71 ms  24.90 ms',
+        f' 5  {PROXY_CHAIN[3]["rdns"]} ({PROXY_CHAIN[3]["ip"]}) [{PROXY_CHAIN[3]["city"]}, {PROXY_CHAIN[3]["cc"]} - {PROXY_CHAIN[3]["asn"]}]  27.42 ms  27.38 ms  27.51 ms',
+        ' 6  * * *',
+        f' 7  {host} ({ip})  41.22 ms  41.08 ms  40.97 ms',
+    ]
+
+
+def print_nmap_usage():
+    print('Nmap 7.95 ( https://nmap.org )')
+    print('Usage: nmap [Scan Type(s)] [Options] {target specification}')
+    print('TARGET SPECIFICATION:')
+    print('  Can pass hostnames, IP addresses, networks, etc.')
+    print('SCAN TECHNIQUES:')
+    print('  -sS/sT/sA/sW/sM: TCP SYN/Connect()/ACK/Window/Maimon scans')
+    print('  -sV: Probe open ports to determine service/version info')
+    print('  -sC: equivalent to --script=default')
+    print('PORT SPECIFICATION AND SCAN ORDER:')
+    print('  -p <port ranges>: Only scan specified ports')
+    print('  -F: Fast mode - Scan fewer ports than the default scan')
+    print('TIMING AND PERFORMANCE:')
+    print('  -T<0-5>: Set timing template (higher is faster)')
+    print('  --min-rate <number>: Send packets no slower than <number> per second')
+    print('OUTPUT:')
+    print('  -oN/-oX <file>: Output scan in normal/XML format')
+    print('MISC:')
+    print('  -Pn: Treat all hosts as online -- skip host discovery')
+    print('  -O: Enable OS detection')
+    print('  -A: Enable OS detection, version detection, script scanning, and traceroute')
+    print('  -v: Increase verbosity level')
+
+
+def parse_port_spec(spec):
+    ports = set()
+    for part in spec.split(','):
+        part = part.strip()
+        if not part:
+            continue
+        if '-' in part:
+            a, b = part.split('-', 1)
+            if not a.isdigit() or not b.isdigit():
+                raise ValueError(spec)
+            a = int(a)
+            b = int(b)
+            if a < 1 or b > 65535 or a > b:
+                raise ValueError(spec)
+            ports.update(range(a, b + 1))
+        else:
+            if not part.isdigit():
+                raise ValueError(spec)
+            v = int(part)
+            if v < 1 or v > 65535:
+                raise ValueError(spec)
+            ports.add(v)
+    return ports
+
+
+def scan_host(ip, host, port_filter=None, pn=False, speed=1.0):
+    prof = host_profile(ip)
+    rng = random.Random(hash_str('recon:' + ip + ':' + day_key()))
+    lat = f'{0.028 + rng.random() * 0.05:.3f}'
+    mac = rand_mac(rng)
+    scan_secs = f'{31 + rng.random() * 19:.2f}'
+
+    def w(t):
+        wait(t * speed)
+
+    print(f'Starting Nmap 7.95 ( https://nmap.org ) at {now_date()} {tz_name()}')
+    w(0.5 + random.random() * 0.6)
+    print(blue('[ * ]') + f' 8.31% done; ETC: {now_time()} (0:00:24 remaining)')
+    w(0.7 + random.random() * 0.9)
+    if not prof['private']:
+        if pn:
+            w(0.62 + random.random() * 0.8)
+            print(blue('[ * ]') + f' 47.62% done; ETC: {now_time()} (0:00:13 remaining)')
+            w(0.42)
+            print(blue('[ * ]') + ' 96.15% done; ETC: 0:00:02 (0:00:01 remaining)')
+            w(0.78 + random.random() * 0.9)
+            print(f'Completed SYN Stealth Scan at {now_time()}, {scan_secs}s elapsed (65535 total ports)')
+            print(f'Initiating Service scan at {now_time()}')
+            w(0.4)
+            print()
+            print(f'Nmap scan report for {ip}')
+            print('Host is up.')
+            print(f'All 1000 scanned ports on {ip} are in ignored states.')
+            print('Not shown: 1000 filtered tcp ports (no-response)')
+            print()
+            print('Nmap done: 1 IP address (1 host up) scanned in 3.12 seconds')
+        else:
+            w(0.62 + random.random() * 0.8)
+            print(blue('[ * ]') + ' 96.15% done; ETC: 0:00:02 (0:00:01 remaining)')
+            w(0.78 + random.random() * 0.9)
+            print(f'Completed SYN Stealth Scan at {now_time()}, {scan_secs}s elapsed (65535 total ports)')
+            w(0.24 + random.random() * 0.32)
+            print()
+            print(white('Note: Host seems down. If it is really up, but blocking our ping probes, try -Pn'))
+            print()
+            print('Nmap done: 1 IP address (0 hosts up) scanned in 3.12 seconds')
+        print()
+        w(0.3)
+        if ip == STATE['ip']:
+            STATE['last_scan'] = {'ip': ip, 'host': host, 'ports': [], 'up': pn}
+        return
+    all_ports = prof['ports']
+    sel = list(all_ports) if port_filter is None else [p for p in all_ports if port_num(p[0]) in port_filter]
+    open_nums = {port_num(p[0]) for p in all_ports}
+    closed_noise = next((x for x in (25, 3389, 8081, 8443) if x not in open_nums), 9999)
+    w(0.3)
+    for label, svc, ver in sel:
+        print(blue('[*]') + f' Discovered open port {label} on {ip}')
+        w(0.16 + random.random() * 0.3)
+    print(blue('[ * ]') + f' 47.62% done; ETC: {now_time()} (0:00:13 remaining)')
+    w(0.3)
+    print(yellow('[!]') + f' connection to {ip}:{closed_noise} timed out, retrying in 2s ...')
+    w(1.65 + random.random() * 0.9)
+    w(0.42)
+    print(blue('[ * ]') + ' 96.15% done; ETC: 0:00:02 (0:00:01 remaining)')
+    w(0.78 + random.random() * 0.9)
+    print(f'Completed SYN Stealth Scan at {now_time()}, {scan_secs}s elapsed (65535 total ports)')
+    w(0.24 + random.random() * 0.32)
+    print(f'Initiating Service scan at {now_time()}')
+    w(0.9 + random.random() * 0.8)
+    print()
+    print(f'Nmap scan report for {host} ({ip})')
+    print(f'Host is up ({lat}s latency).')
+    w(0.18 + random.random() * 0.22)
+    print(f'Not shown: {65535 - len(sel)} filtered tcp ports (no-response)')
+    print(white('PORT      STATE SERVICE     VERSION'))
+    for label, svc, ver in sel:
+        print(f'{label:<10}{"open":<6}{svc:<12}{ver}')
+        w(0.18 + random.random() * 0.42)
+        if label == '443/tcp':
+            w(0.42 + random.random() * 0.6)
+            print(yellow('[!]') + f' Warning: {ip}:443 returned incomplete header, retrying in 2s')
+            w(1.3 + random.random() * 0.7)
+    w(0.36 + random.random() * 0.48)
+    print(f'MAC Address: {mac}')
+    w(0.22 + random.random() * 0.26)
+    print('Device type: general purpose')
+    print(f'Running: {prof["running"]}')
+    print(f'OS CPE: {prof["cpe"]}')
+    w(0.16 + random.random() * 0.22)
+    print(f'OS details: {prof["details"]}')
+    print('Network Distance: 5 hops')
+    print(f'Service Info: {prof["service"]}')
+    w(0.42 + random.random() * 0.48)
+    print(yellow('[!]') + ' OSScan results may be unreliable because we could not find at least 1 open and 1 closed port')
+    w(0.32 + random.random() * 0.3)
+    print('Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .')
+    print()
+    w(0.52 + random.random() * 0.7)
+    for h in traceroute_lines(ip, host):
+        print(dim(h))
+        w(0.13 + random.random() * 0.32)
+    w(0.48 + random.random() * 0.62)
+    print(f'Nmap done: 1 IP address (1 host up) scanned in {scan_secs} seconds')
+    print()
+    w(0.38 + random.random() * 0.3)
+    if ip == STATE['ip']:
+        STATE['last_scan'] = {'ip': ip, 'host': host, 'ports': [(p[0], p[1]) for p in all_ports], 'up': True}
+
+
+def cmd_nmap(rest):
+    try:
+        toks = shlex.split(rest)
+    except ValueError:
+        print(red('[!]') + ' nmap: error: invalid arguments')
+        return
+    port_filter = None
+    pn = False
+    speed = 1.0
+    target = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t in ('-h', '--help'):
+            print_nmap_usage()
+            return
+        if not t.startswith('-') or t == '-':
+            if target is None:
+                target = t
+            i += 1
+            continue
+        if t.startswith('-T') and len(t) == 3 and t[2].isdigit():
+            speed = {0: 2.0, 1: 1.5, 2: 1.2, 3: 1.0, 4: 0.6, 5: 0.35}.get(int(t[2]), 1.0)
+            i += 1
+            continue
+        if t == '-p' or t.startswith('-p'):
+            if t == '-p':
+                if i + 1 >= len(toks):
+                    print(red('[!]') + ' nmap: option -p requires an argument')
+                    return
+                spec = toks[i + 1]
+                i += 2
+            else:
+                spec = t[2:]
+                i += 1
+            if spec == '-':
+                port_filter = None
+            else:
+                try:
+                    port_filter = parse_port_spec(spec)
+                except ValueError:
+                    print(red('[!]') + f' nmap: invalid port specification: {spec}')
+                    return
+            continue
+        if t in ('-oN', '-oX', '-oG', '-oA', '--min-rate', '--max-retries', '--host-timeout', '-e', '-S', '-g', '-iL'):
+            if i + 1 >= len(toks):
+                print(red('[!]') + f' nmap: option {t} requires an argument')
+                return
+            i += 2
+            continue
+        if t in ('-sV', '-sC', '-sS', '-sT', '-sA', '-sW', '-sM', '-sn', '-A', '-O', '-v', '-vv', '-n', '-q', '-F', '-Pn', '-open', '--open', '-4', '-6', '-Pn'):
+            if t == '-Pn':
+                pn = True
+            i += 1
+            continue
+        print(red(f'nmap: unrecognized option \'{t}\''))
+        print("See the output of 'nmap -h' for more information.")
+        return
+    if not target:
+        print_nmap_usage()
+        return
+    ip = None
+    host = None
+    if IPV4_RE.match(target):
+        ip = target
+        host = STATE['host'] if target == STATE['ip'] else auto_host(target)
+    elif target.lower() in (STATE['host'].lower(), 'localhost'):
+        ip = STATE['ip']
+        host = STATE['host']
+    else:
+        print(f'Failed to resolve "{target}".')
+        print('WARNING: No targets were specified, so 0 hosts scanned.')
+        print('Nmap done: 0 IP addresses (0 hosts up) scanned in 0.03 seconds')
+        return
+    scan_host(ip, host, port_filter=port_filter, pn=pn, speed=speed)
+
+
+def site_profile(domain):
+    site = lookup_site(domain)
+    if not site:
+        return None
+    rng = random.Random(hash_str(domain))
+
+    def ri(a, b):
+        return a + int(rng.random() * (b - a + 1))
+
+    def rp(arr):
+        return arr[int(rng.random() * len(arr))]
+
+    brand_raw = re.sub(r'[-_]+', ' ', domain.split('.')[0]).strip()
+    slug = re.sub(r'[^a-z0-9]', '', brand_raw) or 'site'
+    ip = f'{rp([104, 172, 45, 91, 185, 138, 151, 193, 213, 77])}.{ri(8, 250)}.{ri(1, 254)}.{ri(2, 253)}'
+    ipv6 = f'2606:4700:{ri(1000, 4999):x}::{ri(4096, 65535):x}:{ri(4096, 65535):x}'
+    ns1 = rp(['ns1.cloud-dns.net', 'dns1.registrar-servers.com', 'ns1.digitalocean.com', 'ns1.hostinger.com', 'ns1.reg.ru'])
+    ns2 = re.sub(r'^(ns1|dns1)', lambda m: m.group(0).replace('1', '2'), ns1)
+    if site['cat'] == 'gov':
+        registrar = 'Cybersecurity and Infrastructure Security Agency'
+    else:
+        registrar = rp(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.'])
+    year = ri(1988, 2004) if site['cat'] == 'gov' else ri(2013, 2023)
+    month = f'{ri(1, 12):02d}'
+    day = f'{ri(1, 28):02d}'
+    exp_year = time.localtime().tm_year + ri(1, 4)
+    if site['cat'] == 'gov':
+        server_pool = ['nginx/1.24.0', 'Apache/2.4.58 (Ubuntu)', 'nginx/1.26.1', 'Apache/2.4.52 (Ubuntu)']
+        powered_pool = ['Drupal 10', 'ASP.NET', 'Java/17', 'PHP/8.2.13']
+    else:
+        server_pool = ['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1']
+        if site['cat'] == 'games':
+            powered_pool = ['PHP/8.2.13', 'Next.js', 'Node.js/20.11', 'Ruby 3.3']
+        elif site['cat'] == 'movies':
+            powered_pool = ['PHP/8.1.27', 'Ruby on Rails 7.1', 'Node.js/20.11', 'Django/4.2.9']
+        else:
+            powered_pool = ['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET']
+    server = rp(server_pool)
+    powered = rp(powered_pool)
+    jq = rp(['3.6.4', '3.7.1', '1.12.4', '2.2.4'])
+    return {'domain': domain, 'cat': site['cat'], 'brand': site['brand'], 'title': site['title'], 'files': site['files'], 'slug': slug, 'ip': ip, 'ipv6': ipv6, 'ns1': ns1, 'ns2': ns2, 'registrar': registrar, 'year': year, 'month': month, 'day': day, 'exp_year': exp_year, 'server': server, 'powered': powered, 'jq': jq}
+
+
+def site_txt(domain, cat):
+    spf = f'v=spf1 include:_spf.{domain} ~all'
+    dmarc = ('v=DMARC1; p=reject; rua=mailto:dmarc@' + domain) if cat == 'gov' else ('v=DMARC1; p=quarantine; rua=mailto:dmarc@' + domain)
+    return spf, dmarc
+
+
+def site_extra(domain, cat):
+    r = random.Random(hash_str('tls:' + domain))
+    if cat == 'gov':
+        issuer = 'C = US, O = DigiCert Inc, CN = DigiCert Global G2 TLS RSA SHA256 2020 CA1'
+    else:
+        issuer = "C = US, O = Let's Encrypt, CN = R11"
+    not_after_ts = time.time() + (14 + int(r.random() * 66)) * 86400
+    not_before_ts = not_after_ts - 90 * 86400
+    ciphers = ['TLS_AES_256_GCM_SHA384', 'TLS_CHACHA20_POLY1305_SHA256', 'TLS_AES_128_GCM_SHA256']
+    return {
+        'subject': f'CN = *.{domain}',
+        'issuer': issuer,
+        'not_before': time.strftime('%b %d %H:%M:%S %Y GMT', time.gmtime(not_before_ts)),
+        'not_after': time.strftime('%b %d %H:%M:%S %Y GMT', time.gmtime(not_after_ts)),
+        'cipher': ciphers[int(r.random() * len(ciphers))],
+        'cookie': 'PHPSESSID=' + rand_chars(r, '0123456789abcdef', 26) + '; path=/; HttpOnly; SameSite=Lax',
+        'hsts': 'max-age=31536000; includeSubDomains; preload',
+        'xfo': 'DENY' if cat == 'gov' else 'SAMEORIGIN',
+    }
+
+
+def rfc_date():
+    return time.strftime('%a, %d %b %Y %H:%M:%S GMT', time.gmtime())
+
+
+def resolve_token(token):
+    token = (token or '').strip()
+    if not token:
+        return None
+    if IPV4_RE.match(token):
+        host = STATE['host'] if token == STATE['ip'] else auto_host(token)
+        return {'kind': 'ip', 'ip': token, 'name': host, 'host': host, 'site': None}
+    if token.lower() == STATE['host'].lower():
+        return {'kind': 'ip', 'ip': STATE['ip'], 'name': STATE['host'], 'host': STATE['host'], 'site': None}
+    d = parse_domain(token)
+    if not d:
+        return None
+    prof = site_profile(d)
+    if prof:
+        return {'kind': 'site', 'ip': prof['ip'], 'name': d, 'host': d, 'site': prof}
+    return {'kind': 'unknown', 'name': d, 'ip': None, 'host': None, 'site': None}
+
+
+def cmd_whois(rest):
+    if not rest.strip():
+        print('Usage: whois [-h] [-p PORT] OBJECT')
+        return
+    token = rest.split()[-1]
+    if token.startswith('-'):
+        print('Usage: whois [-h] [-p PORT] OBJECT')
+        return
+    prof = site_profile(parse_domain(token) or '')
+    if not prof:
+        d = parse_domain(token) or token
+        print(f'No match for "{d.upper()}".')
+        return
+    print(f'   Domain Name: {prof["domain"].upper()}')
+    print(f'   Registry Domain ID: {2000000000 + hash_str(prof["domain"]) % 900000000}_DOMAIN_COM-VRSN')
+    print(f'   Registrar WHOIS Server: whois.{prof["registrar"].split(",")[0].lower().replace(" ", "")}.com')
+    print(f'   Registrar: {prof["registrar"]}')
+    print(f'   Updated Date: {prof["exp_year"] - 1}-{prof["month"]}-{prof["day"]}T04:12:37Z')
+    print(f'   Creation Date: {prof["year"]}-{prof["month"]}-{prof["day"]}T00:00:00Z')
+    print(f'   Registry Expiry Date: {prof["exp_year"]}-{prof["month"]}-{prof["day"]}T00:00:00Z')
+    print('   Domain Status: clientDeleteProhibited https://icann.org/epp#clientDeleteProhibited')
+    print('   Domain Status: clientTransferProhibited https://icann.org/epp#clientTransferProhibited')
+    print(f'   Name Server: {prof["ns1"].upper()}')
+    print(f'   Name Server: {prof["ns2"].upper()}')
+    print('   DNSSEC: unsigned')
+    print(f'>>> Last update of whois database: {time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())} <<<')
+
+
+def dig_records(res, rtype):
+    name = res['name']
+    if rtype == 'A':
+        return [f'{name}.{" " * max(1, 24 - len(name))}300     IN      A       {res["ip"]}']
+    if rtype == 'AAAA':
+        site = res['site']
+        v6 = site['ipv6'] if site else f'2606:4700:4700::{hash_str(name) % 65000 + 100:x}'
+        return [f'{name}.{" " * max(1, 24 - len(name))}300     IN      AAAA    {v6}']
+    if rtype == 'NS':
+        if res['site']:
+            return [f'{name}.{" " * max(1, 24 - len(name))}86400   IN      NS      {res["site"]["ns1"]}.', f'{name}.{" " * max(1, 24 - len(name))}86400   IN      NS      {res["site"]["ns2"]}.']
+        return [f'{name}.{" " * max(1, 24 - len(name))}300     IN      NS      ns1.{name}.', f'{name}.{" " * max(1, 24 - len(name))}300     IN      NS      ns2.{name}.']
+    if rtype == 'MX':
+        return [f'{name}.{" " * max(1, 24 - len(name))}300     IN      MX      10 mail.{name}.']
+    if rtype == 'TXT':
+        if res['site']:
+            spf, dmarc = site_txt(res['site']['domain'], res['site']['cat'])
+        else:
+            spf, dmarc = site_txt(name, 'other')
+        return [f'{name}.{" " * max(1, 24 - len(name))}300     IN      TXT     "{spf}"', f'{name}.{" " * max(1, 24 - len(name))}300     IN      TXT     "{dmarc}"']
+    if rtype == 'ANY':
+        out = dig_records(res, 'A') + dig_records(res, 'NS') + dig_records(res, 'MX') + dig_records(res, 'TXT')
+        return out
+    return dig_records(res, 'A')
+
+
+def cmd_dig(rest, nslookup=False):
+    toks = [t for t in rest.split() if not t.startswith('+') and not t.startswith('@')]
+    rtypes = ('A', 'AAAA', 'MX', 'NS', 'TXT', 'CNAME', 'SOA', 'ANY')
+    rtype = 'A'
+    token = None
+    for t in toks:
+        if t.upper() in rtypes and len(toks) > 1:
+            rtype = t.upper()
+        elif token is None:
+            token = t
+    if token is None:
+        if nslookup:
+            print('Usage: nslookup [-opt ...] host [server]')
+        else:
+            print('Usage:  dig [@global-server] [domain] [q-type] [q-class] {q-opt}')
+        return
+    res = resolve_token(token)
+    if res is None:
+        res = {'kind': 'unknown', 'name': token.lower().rstrip('.'), 'ip': None, 'host': None, 'site': None}
+    if nslookup:
+        print('Server:\t\t10.8.0.1')
+        print('Address:\t10.8.0.1#53')
+        print()
+        if res['kind'] == 'unknown':
+            print(f"** server can't find {res['name']}: NXDOMAIN")
+            return
+        print('Non-authoritative answer:')
+        if rtype == 'TXT':
+            for line_ in dig_records(res, 'TXT'):
+                val = line_.split('"')[1]
+                print(f'{res["name"]}\ttext = "{val}"')
+        elif rtype == 'MX':
+            print(f'{res["name"]}\tmail exchanger = 10 mail.{res["name"]}.')
+        elif rtype == 'NS':
+            for i, line_ in enumerate(dig_records(res, 'NS')):
+                print(f'{res["name"]}\tnameserver = {line_.split()[-1]}')
+        else:
+            print(f'Name:\t{res["name"]}')
+            print(f'Address: {res["ip"]}')
+        return
+    print(f'; <<>> DiG 9.18.24-1-Debian <<>> {token} {rtype}')
+    print(';; global options: +cmd')
+    if res['kind'] == 'unknown':
+        print(';; Got answer:')
+        print(f';; ->>HEADER<<- opcode: QUERY, status: NXDOMAIN, id: {10000 + hash_str(token) % 50000}')
+        print(';; flags: qr rd ra; QUERY: 1, ANSWER: 0, AUTHORITY: 1, ADDITIONAL: 0')
+        print()
+        print(';; QUESTION SECTION:')
+        print(f';{res["name"]}.{" " * max(1, 30 - len(res["name"]))}IN      {rtype}')
+        print()
+        print(';; AUTHORITY SECTION:')
+        tld = res['name'].split('.')[-1]
+        print(f'{tld}.{" " * max(1, 20 - len(tld))}86400   IN      SOA     a.root-servers.net. nstld.verisign-grs.com. 2026122400 1800 900 604800 86400')
+        print()
+        print(';; Query time: 28 msec')
+        print(';; SERVER: 10.8.0.1#53(10.8.0.1) (UDP)')
+        print(f';; WHEN: {login_stamp()}')
+        print(';; MSG SIZE  rcvd: 108')
+        return
+    ans = dig_records(res, rtype)
+    print(';; Got answer:')
+    print(f';; ->>HEADER<<- opcode: QUERY, status: NOERROR, id: {10000 + hash_str(token) % 50000}')
+    print(f';; flags: qr rd ra; QUERY: 1, ANSWER: {len(ans)}, AUTHORITY: 0, ADDITIONAL: 0')
+    print()
+    print(';; QUESTION SECTION:')
+    print(f';{res["name"]}.{" " * max(1, 30 - len(res["name"]))}IN      {rtype}')
+    print()
+    print(';; ANSWER SECTION:')
+    for line_ in ans:
+        print(line_)
+    print()
+    print(f';; Query time: {8 + hash_str(token) % 40} msec')
+    print(';; SERVER: 10.8.0.1#53(10.8.0.1) (UDP)')
+    print(f';; WHEN: {login_stamp()}')
+    print(';; MSG SIZE  rcvd: ' + str(120 + 28 * len(ans)))
+
+
+def curl_headers(res):
+    if res['kind'] == 'site':
+        site = res['site']
+        extra = site_extra(site['domain'], site['cat'])
+        return [
+            'HTTP/2 200',
+            f'date: {rfc_date()}',
+            'content-type: text/html; charset=utf-8',
+            f'server: {site["server"]}',
+            f'x-powered-by: {site["powered"]}',
+            f'strict-transport-security: {extra["hsts"]}',
+            f'x-frame-options: {extra["xfo"]}',
+            f'set-cookie: {extra["cookie"]}',
+        ]
+    prof = host_profile(res['ip'])
+    if not prof['private']:
+        return None
+    cookie = 'PHPSESSID=' + rand_chars(random.Random(hash_str('cookie:' + res['ip'] + ':' + day_key())), '0123456789abcdef', 26) + '; path=/; HttpOnly'
+    return [
+        'HTTP/1.1 200 OK',
+        f'Date: {rfc_date()}',
+        f'Server: {prof["web_http"]}',
+        'Content-Type: text/html; charset=UTF-8',
+        'Connection: keep-alive',
+        f'X-Powered-By: {prof["php"]}',
+        f'Set-Cookie: {cookie}',
+    ]
+
+
+def cmd_curl(rest):
+    try:
+        toks = shlex.split(rest)
+    except ValueError:
+        print(red('[!]') + ' curl: (3) URL rejected: Malformed input')
+        return
+    head_only = False
+    silent = False
+    inc_headers = False
+    url = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t in ('-I', '--head'):
+            head_only = True
+            i += 1
+            continue
+        if t in ('-s', '--silent', '-sS', '--show-error', '-L', '--location', '-k', '--insecure', '-S', '-4', '-6', '--compressed', '-f', '--fail', '-v', '--verbose'):
+            if t in ('-s', '--silent', '-sS'):
+                silent = True
+            i += 1
+            continue
+        if t in ('-i', '--include'):
+            inc_headers = True
+            i += 1
+            continue
+        if t in ('-o', '--output', '-H', '--header', '-A', '--user-agent', '--max-time', '-m', '-X', '--request', '--data', '-d', '--connect-timeout', '--resolve', '-u', '--user'):
+            if i + 1 >= len(toks):
+                print(red('[!]') + f' curl: option {t}: requires parameter')
+                return
+            if t in ('-o', '--output'):
+                silent = True
+            i += 2
+            continue
+        if t.startswith('-'):
+            print(red(f'curl: option {t}: is unknown'))
+            print("curl: try 'curl --help' or 'curl --manual' for more information")
+            return
+        if url is None:
+            url = t
+        i += 1
+    if not url:
+        print(red('curl: no URL specified!'))
+        print("curl: try 'curl --help' or 'curl --manual' for more information")
+        return
+    raw = re.sub(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', '', url)
+    host = raw.split('/')[0].split('?')[0]
+    host = re.sub(r':\d+$', '', host)
+    scheme = url.split('://')[0].lower() if '://' in url else 'http'
+    res = resolve_token(host)
+    if res is None or res['kind'] == 'unknown':
+        dne = res['name'] if res else host
+        print(red(f'curl: (6) Could not resolve host: {dne}'))
+        return
+    if res['kind'] == 'ip' and not is_private_ip(res['ip']):
+        port = 443 if scheme == 'https' else 80
+        print(red(f'curl: (7) Failed to connect to {res["ip"]} port {port} after 30012 ms: Connection timed out'))
+        return
+    hdrs = curl_headers(res)
+    if not hdrs:
+        port = 443 if scheme == 'https' else 80
+        print(red(f'curl: (7) Failed to connect to {res["ip"]} port {port}: Connection refused'))
+        return
+    wait(0.18 + random.random() * 0.2)
+    if head_only:
+        for h in hdrs:
+            print(h)
+        print()
+        return
+    if res['kind'] == 'site':
+        title = res['site']['title']
+        body = [
+            '<!DOCTYPE html>',
+            '<html lang="en">',
+            '<head>',
+            '<meta charset="utf-8">',
+            '<meta name="viewport" content="width=device-width, initial-scale=1">',
+            f'<title>{title}</title>',
+            '</head>',
+            '<body>',
+            '<div id="app">',
+            f'<h1>{title}</h1>',
+            '</div>',
+            '</body>',
+            '</html>',
+        ]
+    else:
+        body = [
+            '<!DOCTYPE html>',
+            '<html lang="en">',
+            '<head>',
+            '<meta charset="utf-8">',
+            '<title>Nexus Corp - Internal Portal</title>',
+            '</head>',
+            '<body>',
+            '<div class="login">',
+            '<h1>Nexus Corp</h1>',
+            '<form method="post" action="/login.php">',
+            '<input type="text" name="user" placeholder="Username">',
+            '<input type="password" name="pass" placeholder="Password">',
+            '<button type="submit">Sign in</button>',
+            '</form>',
+            '</div>',
+            '</body>',
+            '</html>',
+        ]
+    if inc_headers:
+        for h in hdrs:
+            print(h)
+        print()
+    for bl in body:
+        print(bl)
+        wait(0.012)
+
+
+def cmd_ping(rest):
+    toks = rest.split()
+    count = 4
+    host = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t == '-c' and i + 1 < len(toks):
+            try:
+                count = max(1, int(toks[i + 1]))
+            except ValueError:
+                count = 4
+            i += 2
+            continue
+        if t.startswith('-c') and t[2:].isdigit():
+            count = max(1, int(t[2:]))
+            i += 1
+            continue
+        if t in ('-W', '-i', '-I', '-w', '-s', '-t', '-M') and i + 1 < len(toks):
+            i += 2
+            continue
+        if t in ('-4', '-6', '-n', '-q', '-D', '-O', '-f', '-a'):
+            i += 1
+            continue
+        if t.startswith('-'):
+            print(red(f'ping: invalid option -- \'{t[1:]}\''))
+            print('Usage: ping [options] <destination>')
+            return
+        if host is None:
+            host = t
+        i += 1
+    if not host:
+        print('ping: usage error: Destination address required')
+        return
+    res = resolve_token(host)
+    if res is None or res['kind'] == 'unknown':
+        print(red(f'ping: {host}: Name or service not known'))
+        return
+    ip = res['ip']
+    wait(0.2)
+    print(f'PING {host} ({ip}) 56(84) bytes of data.')
+    if res['kind'] == 'site' or (res['kind'] == 'ip' and ip == STATE['ip']):
+        er = random.Random(hash_str('ping:' + ip + ':' + day_key()))
+        if res['kind'] == 'ip':
+            base = 0.03 + er.random() * 0.05
+            ttl = 63
+        else:
+            base = 8 + er.random() * 35
+            ttl = 54 + int(er.random() * 6)
+        for n in range(1, count + 1):
+            ms = base + er.random() * (0.4 if res['kind'] == 'ip' else 3.2)
+            print(f'64 bytes from {ip}: icmp_seq={n} ttl={ttl} time={ms:.1f} ms')
+            wait(0.55 + random.random() * 0.25)
+        print()
+        print(f'--- {host} ping statistics ---')
+        print(f'{count} packets transmitted, {count} received, 0% packet loss, time {count * 1002}ms')
+        rtt_min = base
+        rtt_avg = base + 0.12
+        rtt_max = base + 0.31
+        print(f'rtt min/avg/max/mdev = {rtt_min:.3f}/{rtt_avg:.3f}/{rtt_max:.3f}/{(rtt_max - rtt_min) / 2:.3f} ms')
+        return
+    if res['kind'] == 'ip' and not is_private_ip(ip):
+        er = random.Random(hash_str('ping:' + ip + ':' + day_key()))
+        base = 9 + er.random() * 18
+        for n in range(1, count + 1):
+            print(f'64 bytes from {ip}: icmp_seq={n} ttl=116 time={base + er.random() * 1.8:.1f} ms')
+            wait(0.55 + random.random() * 0.25)
+        print()
+        print(f'--- {host} ping statistics ---')
+        print(f'{count} packets transmitted, {count} received, 0% packet loss, time {count * 1003}ms')
+        print(f'rtt min/avg/max/mdev = {base:.3f}/{(base + 0.7):.3f}/{(base + 1.5):.3f}/0.412 ms')
+        return
+    for _ in range(count):
+        wait(0.55)
+    print()
+    print(f'--- {host} ping statistics ---')
+    print(f'{count} packets transmitted, 0 received, 100% packet loss, time {count * 1005}ms')
+
+
+def cmd_traceroute(rest):
+    toks = [t for t in rest.split() if not t.startswith('-')]
+    if not toks:
+        print('Usage: traceroute [-46dFITUnreAV] [-f first_ttl] [-g gate,...] host [packetlen]')
+        return
+    host = toks[0]
+    res = resolve_token(host)
+    if res is None or res['kind'] == 'unknown':
+        print(red(f'traceroute: unknown host {host}'))
+        return
+    ip = res['ip']
+    print(f'traceroute to {host} ({ip}), 30 hops max, 60 byte packets')
+    wait(0.3)
+    for h in traceroute_lines(ip, host if res['kind'] == 'site' else res['host']):
+        print(dim(h))
+        wait(0.13 + random.random() * 0.3)
+
+
+def cmd_nc(rest):
+    toks = rest.split()
+    flags = ''
+    host = None
+    port = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t.startswith('-') and len(t) > 1 and not t[1:].isdigit():
+            if t in ('-w', '-s', '-p', '-i', '-q', '-e', '-c', '-X'):
+                i += 2
+                continue
+            flags += t[1:]
+            i += 1
+            continue
+        if host is None:
+            host = t
+        elif port is None:
+            port = t
+        i += 1
+    if not host or not port:
+        print('usage: nc [-46CDdFhklNnrStUuvZz] [-I length] [-i interval] [-M ttl] [-m minttl] [-O length] [-P proxy_username] [-p source_port] [-q seconds] [-s source] [-T keyword] [-V rtable] [-W recvlimit] [-w timeout] [-X proxy_protocol] [-x proxy_address[:port]] [destination] [port]')
+        return
+    try:
+        pnum = int(port)
+    except ValueError:
+        print(f'nc: port number invalid: {port}')
+        return
+    res = resolve_token(host)
+    if res is None or res['kind'] == 'unknown':
+        print(red(f'nc: getaddrinfo: Name or service not known'))
+        return
+    ip = res['ip']
+    prof = host_profile(ip)
+    open_ports = {port_num(p[0]): p[1] for p in prof['ports']} if prof['private'] else None
+    if res['kind'] == 'site':
+        open_ports = {80: 'http', 443: 'https'}
+    verbose = 'v' in flags
+    ok = False
+    if open_ports is not None and pnum in open_ports:
+        ok = True
+    if ok:
+        if verbose or 'z' not in flags:
+            svc = open_ports[pnum]
+            print(green(f'Connection to {ip} {pnum} port [tcp/{svc}] succeeded!'))
+        return
+    print(red(f'nc: connect to {ip} port {pnum} (tcp) failed: Connection refused'))
+
+
+def cmd_whatweb(rest):
+    toks = [t for t in rest.split() if not t.startswith('-')]
+    if not toks:
+        print(' [!] usage: whatweb [options] <URLs>')
+        return
+    raw = toks[-1]
+    host = re.sub(r':\d+$', '', re.sub(r'^[a-zA-Z][a-zA-Z0-9+.-]*://', '', raw).split('/')[0])
+    res = resolve_token(host)
+    if res is None or res['kind'] == 'unknown':
+        print(red(f'[!] unable to resolve {host}'))
+        return
+    if res['kind'] == 'site':
+        prof = res['site']
+        country = 'United States[US]' if prof['cat'] == 'gov' else 'United States[US]'
+        print(f'http://{prof["domain"]} [200 OK] Country[{country}], HTML5, HTTPServer[{prof["server"]}], IP[{prof["ip"]}], JavaScript[jQuery], {prof["powered"].split("/")[0]}[{prof["powered"].split("/")[-1]}], Title[{prof["title"]}]')
+        return
+    prof = host_profile(res['ip'])
+    if not prof['private']:
+        print(red(f'[!] unable to resolve {host}'))
+        return
+    print(f'http://{res["ip"]} [200 OK] Country[Reserved][ZZ], HTML5, HTTPServer[{prof["web_http"]}], IP[{res["ip"]}], Title[Nexus Corp - Internal Portal], {prof["php"].split("/")[0]}[{prof["php_ver"]}]')
+
+
+def cmd_history(rest):
+    if rest.strip() == '-c':
+        STATE['history'].clear()
+        return
+    for n, h in enumerate(STATE['history'][-100:], 1):
+        print(f'{n:>4}  {h}')
+
+
+def cmd_ls(rest):
+    if 'l' in rest:
+        print('total 28')
+        print('drwxr-xr-x  2 root root 4096 Dec 24 20:41 Desktop')
+        print('drwxr-xr-x  2 root root 4096 Dec 24 20:41 Documents')
+        print('drwxr-xr-x  3 root root 4096 Dec 24 21:02 Downloads')
+        print('drwxr-xr-x  2 root root 4096 Dec 24 21:18 loot')
+        print('-rw-r--r--  1 root root  312 Dec 24 20:52 notes.txt')
+        print('drwxr-xr-x  4 root root 4096 Dec 24 20:39 tools')
+        return
+    print('Desktop  Documents  Downloads  loot  notes.txt  tools')
+
+
+def cmd_cat(rest):
+    name = rest.strip().split()[0] if rest.strip() else ''
+    if not name:
+        print('cat: missing operand')
+        return
+    if name in ('notes.txt', '/root/notes.txt'):
+        print(f'target: {STATE["host"]} ({STATE["ip"]})')
+        print(f'web:    http://{STATE["ip"]}/login.php  (POST: user, pass)')
+        print(f'ssh:    admin@{STATE["ip"]}:22')
+        print('db:     nexus_prod @ mysql 8.0.35')
+        print('owner:  Nexus Corp IT  (netops@nexus-corp.local)')
+        return
+    if name == '/etc/hosts':
+        print('127.0.0.1       localhost')
+        print('127.0.1.1       kali')
+        print()
+        print('::1             localhost ip6-localhost ip6-loopback')
+        print('ff02::1         ip6-allnodes')
+        print('ff02::2         ip6-allrouters')
+        print()
+        print('10.10.14.5      kali')
+        print(f'{STATE["ip"]:<15} {STATE["host"]}')
+        return
+    if name == '/etc/hostname':
+        print('kali')
+        return
+    if name == '/etc/os-release':
+        print('PRETTY_NAME="Kali GNU/Linux Rolling"')
+        print('NAME="Kali GNU/Linux"')
+        print('VERSION_ID="2026.1"')
+        print('VERSION="2026.1"')
+        print('VERSION_CODENAME=kali-rolling')
+        print('ID=kali')
+        return
+    if name == '/etc/passwd':
+        print('root:x:0:0:root:/root:/usr/bin/zsh')
+        print('daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin')
+        print('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin')
+        print('kali:x:1000:1000:kali:/home/kali:/usr/bin/zsh')
+        return
+    print(f'cat: {name}: No such file or directory')
+
+
+def auth_log_line(idx):
+    r = random.Random(hash_str('auth:' + day_key() + ':' + str(idx)))
+    host = STATE['host']
+    ip = STATE['ip']
+    pool = [
+        f'sshd[{1800 + idx}]: Failed password for invalid user admin from 10.10.14.5 port {41000 + idx * 37} ssh2',
+        f'sshd[{1800 + idx}]: Failed password for root from 185.220.101.{14 + idx % 200} port {52000 + idx * 13} ssh2',
+        f'sshd[{1900 + idx}]: Received disconnect from 10.10.14.5 port 51842:11: Bye Bye',
+        f'CRON[{2200 + idx}]: pam_unix(cron:session): session opened for user root(uid=0) by (uid=0)',
+        f'sudo: kali : TTY=pts/0 ; PWD=/home/kali ; USER=root ; COMMAND=/usr/bin/apt update',
+        f'fail2ban.actions[{900 + idx}]: NOTICE [sshd] Ban 185.220.101.{14 + idx % 200}',
+        f'kernel: [{12200 + idx}.{idx}0] TCP: request_sock_TCP: Possible SYN flooding on port 443. Sending cookies.',
+        f'sshd[{1950 + idx}]: Accepted publickey for deploy from 10.10.14.31 port {44000 + idx} ssh2: ED25519 SHA256:8Kx{idx}qV2mR7',
+        f'sshd[{1960 + idx}]: pam_unix(sshd:session): session opened for user deploy(uid=1001) by (uid=0)',
+        f'sshd[{1700 + idx}]: Connection from 10.10.14.5 port {39000 + idx * 7} on {ip} port 22 rdomain ""',
+    ]
+    return f'{time.strftime("%b %d %H:%M:%S")} kali ' + pool[int(r.random() * len(pool))]
+
+
+def cmd_tail(rest):
+    toks = rest.split()
+    follow = False
+    lines_n = 10
+    fname = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t in ('-f', '-F'):
+            follow = True
+            i += 1
+            continue
+        if t == '-n' and i + 1 < len(toks):
+            try:
+                lines_n = max(1, int(toks[i + 1]))
+            except ValueError:
+                lines_n = 10
+            i += 2
+            continue
+        if t.startswith('-n') and t[2:].lstrip('-').isdigit():
+            lines_n = max(1, int(t[2:].lstrip('-')))
+            i += 1
+            continue
+        if t == '-c' and i + 1 < len(toks):
+            i += 2
+            continue
+        if t.startswith('-') and len(t) > 1:
+            i += 1
+            continue
+        if fname is None:
+            fname = t
+        i += 1
+    if fname is None:
+        print('tail: missing file operand')
+        print("Try 'tail --help' for more information.")
+        return
+    if fname not in ('/var/log/auth.log', '/var/log/syslog', '/var/log/kern.log'):
+        print(f"tail: cannot open '{fname}' for reading: No such file or directory")
+        return
+    STATE['_log_idx'] = STATE.get('_log_idx', 100)
+    for _ in range(min(lines_n, 4) if follow else lines_n):
+        STATE['_log_idx'] += 1
+        print(auth_log_line(STATE['_log_idx']))
+    if not follow:
+        return
+    stream = TTY and os.environ.get('NULLPOINT_FAST') != '1'
+    limit = 99999 if stream else 6
+    for _ in range(limit):
+        STATE['_log_idx'] += 1
+        print(auth_log_line(STATE['_log_idx']), flush=True)
+        wait(0.7 + random.random() * 1.7)
+
+
+def cmd_arp(rest):
+    prof = host_profile(STATE['ip'])
+    rng = random.Random(hash_str('recon:' + STATE['ip'] + ':' + day_key()))
+    rng.random()
+    target_mac = rand_mac(rng).split(' ')[0]
+    if '-a' in rest or rest.strip() == '':
+        print('_gateway (10.8.0.1) at 00:50:56:9a:1c:2f [ether] on eth0')
+        if prof['private']:
+            print(f'{STATE["host"]} ({STATE["ip"]}) at {target_mac} [ether] on eth0')
+        return
+    print('Address                  HWtype  HWaddress           Flags Mask            Iface')
+    print('10.8.0.1                 ether   00:50:56:9a:1c:2f   C                     eth0')
+    if prof['private']:
+        print(f'{STATE["ip"]:<24} ether   {target_mac}   C                     eth0')
+
+
+def cmd_ip(rest):
+    sub = rest.strip().lower()
+    if sub in ('a', 'addr', 'address', 'a show') or sub.startswith('a '):
+        print('1: lo: <LOOPBACK,UP,LOWER_UP> mtu 65536 qdisc noqueue state UNKNOWN group default qlen 1000')
+        print('    link/loopback 00:00:00:00:00:00 brd 00:00:00:00:00:00')
+        print('    inet 127.0.0.1/8 scope host lo')
+        print('       valid_lft forever preferred_lft forever')
+        print('2: eth0: <BROADCAST,MULTICAST,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UP group default qlen 1000')
+        print('    link/ether 08:00:27:4b:d6:1f brd ff:ff:ff:ff:ff:ff')
+        print(f'    inet {LOCAL_IP}/24 brd 10.10.14.255 scope global dynamic noprefixroute eth0')
+        print('       valid_lft 84523sec preferred_lft 84523sec')
+        print('3: tun0: <POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP> mtu 1500 qdisc fq_codel state UNKNOWN group default qlen 500')
+        print('    link/none')
+        print(f'    inet {TUN_IP}/24 scope global tun0')
+        print('       valid_lft forever preferred_lft forever')
+        print('4: wg0: <POINTOPOINT,NOARP,UP,LOWER_UP> mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000')
+        print('    link/none')
+        print(f'    inet {WG_IP}/32 scope global wg0')
+        print('       valid_lft forever preferred_lft forever')
+        return
+    if sub in ('r', 'ro', 'route'):
+        print('default via 10.8.0.1 dev tun0 proto static metric 50')
+        print('10.8.0.0/24 dev tun0 proto kernel scope link src 10.8.0.14 metric 50')
+        print('10.10.14.0/24 dev eth0 proto kernel scope link src 10.10.14.5 metric 100')
+        print('10.66.0.0/24 dev wg0 proto kernel scope link src 10.66.0.14 metric 0')
+        return
+    if sub in ('n', 'neigh', 'neighbor'):
+        cmd_arp('')
+        return
+    print(f'Object "{rest.strip()}" is unknown, try "ip help".')
+
+
+def cmd_route(rest):
+    print('Kernel IP routing table')
+    print('Destination     Gateway         Genmask         Flags Metric Ref    Use Iface')
+    print('0.0.0.0         10.8.0.1        0.0.0.0         UG    50     0        0 tun0')
+    print('10.8.0.0        0.0.0.0         255.255.255.0   U     50     0        0 tun0')
+    print('10.10.14.0      0.0.0.0         255.255.255.0   U     100    0        0 eth0')
+    print('10.66.0.0       0.0.0.0         255.255.255.0   U     0      0        0 wg0')
+
+
+def active_session():
+    sess = STATE.get('sessions') or []
+    if sess:
+        return sess[-1]
+    mode = STATE.get('mode')
+    if mode and mode.get('type') == 'ssh':
+        return {'id': 'ssh', 'ip': mode['ip'], 'port': 22, 'type': 'shell', 'info': f'ssh {mode["user"]}@{mode["host"]}', 'root': mode.get('root', False)}
+    return None
+
+
+def cmd_ss(rest):
+    raw = ''.join(t[1:] for t in rest.split() if t.startswith('-'))
+    show_listen = ('a' in raw) or ('l' in raw)
+    show_estab = ('a' in raw) or ('l' not in raw)
+    print('Netid State  Recv-Q Send-Q Local Address:Port   Peer Address:Port   Process')
+    if show_listen:
+        print('tcp   LISTEN 0      128          0.0.0.0:22           0.0.0.0:*         users:(("sshd",pid=812,fd=3))')
+        print('tcp   LISTEN 0      128             [::]:22              [::]:*         users:(("sshd",pid=812,fd=4))')
+        print('tcp   LISTEN 0      4096       127.0.0.1:9050         0.0.0.0:*         users:(("tor",pid=1104,fd=6))')
+    if show_estab:
+        print('tcp   ESTAB  0      0       10.8.0.14:42716    185.244.25.61:443    users:(("proxychains4",pid=2418,fd=4))')
+        s = active_session()
+        if s:
+            if s.get('type') == 'meterpreter':
+                print(f'tcp   LISTEN 0      64            {TUN_IP}:4444          0.0.0.0:*         users:(("python3",pid=48210,fd=5))')
+                print(f'tcp   ESTAB  0      0         {TUN_IP}:4444   {s["ip"]}:{s["port"]}    users:(("python3",pid=48210,fd=6))')
+            else:
+                print(f'tcp   ESTAB  0      0        {TUN_IP}:50122   {s["ip"]}:22       users:(("ssh",pid=5312,fd=3))')
+
+
+def ascii_table(headers, rows):
+    widths = [max(len(str(h)), *(len(str(r[i])) for r in rows)) for i, h in enumerate(headers)]
+    sep = '+' + '+'.join('-' * (w + 2) for w in widths) + '+'
+    fmt = lambda r: '| ' + ' | '.join(str(c).ljust(widths[i]) for i, c in enumerate(r)) + ' |'
+    return [sep, fmt(headers), sep] + [fmt(r) for r in rows] + [sep]
+
+
+def breach_data(ip):
+    rng = random.Random(hash_str('breach:' + ip + ':' + day_key()))
+    b1 = bcrypt_hash(rng)
+    b2 = bcrypt_hash(rng)
+    a1 = argon_hash(rng)
+    tok1 = rand_chars(rng, '0123456789abcdef', 64)
+    tok2 = rand_chars(rng, '0123456789abcdef', 64)
+    sess_port = 48000 + int(rng.random() * 10000)
+    return {'b1': b1, 'b2': b2, 'a1': a1, 'tok1': tok1, 'tok2': tok2, 'sess_port': sess_port}
+
+
+def sqlmap_banner():
+    print()
+    print(cyan('        ___'))
+    print(cyan('       __H__'))
+    print(cyan(' ___ ___[)]_____ ___ ___  {1.9.2#stable}'))
+    print(cyan("|_ -| . [,]     | .'| . |"))
+    print(cyan('|___|_  ["]_|_|_|__,|  _|'))
+    print(cyan('      |_|V...       |_|   https://sqlmap.org'))
+    wait(0.26 + random.random() * 0.3)
+    print(dim('[!] legal disclaimer: Usage of sqlmap for attacking targets without prior mutual consent is illegal.'))
+    wait(0.24 + random.random() * 0.26)
+    print(green('[*]') + f' starting @ {now_time()} /{date_slash()}/')
+    wait(0.38 + random.random() * 0.42)
+
+
+def sqlmap_log(level, text, ms=0.15):
+    if level == 'INFO':
+        tag = green('INFO')
+    elif level == 'WARNING':
+        tag = yellow('WARNING')
+    else:
+        tag = red('CRITICAL')
+    print(f'[{now_time_ms()}] [{tag}] {text}')
+    wait(ms + random.random() * 0.19)
+
+
+SQLMAP_USAGE = 'Usage: python sqlmap.py [options]'
+
+
+def cmd_sqlmap(rest):
+    try:
+        toks = shlex.split(rest)
+    except ValueError:
+        print(red('[!]') + ' sqlmap: error: invalid arguments')
+        return
+    url = None
+    data = None
+    dbs = False
+    dump = False
+    tables = False
+    i = 0
+    value_opts = ('-u', '--url', '--data', '--cookie', '--level', '--risk', '--threads', '--tamper', '--dbms', '--technique', '--time-sec', '--output-dir', '-D', '-T', '-C', '--answers', '-v', '--proxy', '--user-agent', '--referer', '--headers', '--os', '--os-cmd', '-r', '--forms')
+    flag_opts = ('--batch', '--random-agent', '--dbs', '--dump', '--dump-all', '--tables', '--columns', '--banner', '--current-db', '--current-user', '--users', '--passwords', '--flush-session', '--fresh-queries', '--hex', '--no-cast', '-q', '--tor', '--smart', '--text-only', '--titles', '--schema', '--search', '--privileges', '--roles', '--is-dba', '--hostname', '--mobile')
+    while i < len(toks):
+        t = toks[i]
+        if '=' in t and t.startswith('-'):
+            k, v = t.split('=', 1)
+            if k in value_opts:
+                if k in ('-u', '--url'):
+                    url = v
+                elif k == '--data':
+                    data = v
+                i += 1
+                continue
+            print(red(f'sqlmap: error: no such option: {k}'))
+            print(SQLMAP_USAGE)
+            return
+        if t in value_opts:
+            if i + 1 >= len(toks):
+                print(red(f'sqlmap: error: {t} option requires an argument'))
+                print(SQLMAP_USAGE)
+                return
+            if t in ('-u', '--url'):
+                url = toks[i + 1]
+            elif t == '--data':
+                data = toks[i + 1]
+            i += 2
+            continue
+        if t in ('--dbs', '--dump', '--dump-all'):
+            dbs = dbs or t == '--dbs'
+            dump = dump or t in ('--dump', '--dump-all')
+            i += 1
+            continue
+        if t in ('--tables', '--schema'):
+            tables = True
+            i += 1
+            continue
+        if t in flag_opts:
+            i += 1
+            continue
+        if t.startswith('-'):
+            print(red(f'sqlmap: error: no such option: {t}'))
+            print(SQLMAP_USAGE)
+            return
+        print(red(f'sqlmap: error: unrecognized arguments: {t}'))
+        print(SQLMAP_USAGE)
+        return
+    if not url:
+        print(yellow('[!]') + ' usage: sqlmap -u <url> [--dbs] [--dump] [--batch] [--level=N] [--risk=N]')
+        return
+    m = re.search(r'\b(\d{1,3}(?:\.\d{1,3}){3})\b', url)
+    ip = m.group(1) if m and IPV4_RE.match(m.group(1)) else STATE['ip']
+    prof = host_profile(ip)
+    data_rec = breach_data(ip)
+    sqlmap_banner()
+    post = bool(data) or 'login' in url.lower()
+    pname = 'POST' if post else 'GET'
+    params = ('user', 'pass') if post else ('id', 'q')
+    sqlmap_log('INFO', 'testing connection to the target URL')
+    sqlmap_log('INFO', f"testing if {pname} parameter '{params[0]}' is dynamic")
+    sqlmap_log('WARNING', f"{pname} parameter '{params[0]}' does not appear to be dynamic", 0.22)
+    print(yellow('[!]') + ' connection timed out, retrying in 2s ...')
+    wait(1.7 + random.random() * 0.6)
+    sqlmap_log('INFO', f"{pname} parameter '{params[0]}' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 0.3)
+    if post:
+        sqlmap_log('INFO', "testing if POST parameter 'pass' is dynamic")
+        sqlmap_log('INFO', "POST parameter 'pass' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 0.28)
+    sqlmap_log('INFO', 'checking if the injection point is a false positive')
+    print(yellow('[!]') + ' Warning: rate limit detected by WAF (HTTP 429), backing off 2s')
+    wait(1.5 + random.random() * 0.5)
+    print('injectable parameters: ' + ('2' if post else '1'))
+    print('---')
+    print(f'Parameter: {params[0]} ({pname})')
+    print('    Type: boolean-based blind')
+    print('    Title: AND boolean-based blind - WHERE or HAVING clause')
+    print(f"    Payload: {params[0]}=admin' AND 4821=4821-- xKqZ" + ('&pass=test' if post else ''))
+    print()
+    print('    Type: time-based blind')
+    print('    Title: MySQL >= 5.0.12 AND time-based blind (query SLEEP)')
+    print(f"    Payload: {params[0]}=admin' AND (SELECT 5137 FROM (SELECT(SLEEP(5)))kXmR)-- bYpN" + ('&pass=test' if post else ''))
+    print('---')
+    wait(0.36 + random.random() * 0.38)
+    sqlmap_log('INFO', 'the back-end DBMS is MySQL', 0.17)
+    if prof['private']:
+        print(f'web server operating system: Linux {prof["os_name"]} ({prof["codename"]})')
+        print(f'web application technology: {prof["web_short"]}, {prof["php"]}')
+        print(f'back-end DBMS: {prof["dbms"]}')
+    else:
+        print('web server operating system: Linux Ubuntu 22.04 (jammy)')
+        print('web application technology: nginx 1.18.0, PHP 8.1.2')
+        print('back-end DBMS: MySQL >= 5.0.12')
+    wait(0.24 + random.random() * 0.28)
+    if dbs or tables:
+        sqlmap_log('INFO', 'fetching database names', 0.3)
+        print('available databases [5]:')
+        for db in ['information_schema', 'mysql', 'performance_schema', 'sys']:
+            print(green('[*]') + f' {db}')
+        print(green('[*]') + ' ' + bold('nexus_prod'))
+        wait(0.42 + random.random() * 0.42)
+    if tables:
+        sqlmap_log('INFO', "fetching tables for database 'nexus_prod'", 0.26)
+        print('Database: nexus_prod')
+        print('[7 tables]')
+        for name in ['api_tokens', 'orders', 'payments', 'sessions', 'users', 'audit_log', 'schema_migrations']:
+            print(f'| {name:<17} |')
+        wait(0.42 + random.random() * 0.42)
+    else:
+        tables = False
+    if dump:
+        if not (dbs or tables):
+            sqlmap_log('INFO', 'fetching database names', 0.3)
+            print('available databases [5]:')
+            for db in ['information_schema', 'mysql', 'performance_schema', 'sys']:
+                print(green('[*]') + f' {db}')
+            print(green('[*]') + ' ' + bold('nexus_prod'))
+            wait(0.42 + random.random() * 0.42)
+        sqlmap_log('INFO', "fetching tables for database 'nexus_prod'", 0.26)
+        print('Database: nexus_prod')
+        print('[7 tables]')
+        for name in ['api_tokens', 'orders', 'payments', 'sessions', 'users', 'audit_log', 'schema_migrations']:
+            print(f'| {name:<17} |')
+        wait(0.42 + random.random() * 0.42)
+        sqlmap_log('INFO', "fetching columns for table 'users' in database 'nexus_prod'", 0.26)
+        print('Database: nexus_prod')
+        print('Table: users')
+        print('[3 entries]')
+        for line_ in ascii_table(['id', 'username', 'password_hash', 'role'], [(1, 'admin', data_rec['b1'], 'administrator'), (7, 'deploy', data_rec['a1'], 'operator'), (12, 'backup', data_rec['b2'], 'service')]):
+            print(line_)
+            wait(0.07 + random.random() * 0.09)
+        wait(0.48 + random.random() * 0.46)
+        sqlmap_log('INFO', "fetching columns for table 'sessions' in database 'nexus_prod'", 0.24)
+        print('Database: nexus_prod')
+        print('Table: sessions')
+        print('[2 entries]')
+        for line_ in ascii_table(['id', 'user_id', 'session_token', 'ip_addr', 'expires_at'], [(4181, 1, data_rec['tok1'], '10.10.14.88', '2027-01-07 09:14:22'), (4196, 7, data_rec['tok2'], '10.10.14.31', '2027-01-07 11:02:47')]):
+            print(line_)
+            wait(0.07 + random.random() * 0.09)
+        wait(0.46 + random.random() * 0.42)
+        sqlmap_log('INFO', "fetching columns for table 'orders' in database 'nexus_prod'", 0.24)
+        print('Database: nexus_prod')
+        print('Table: orders')
+        print('[4 entries]')
+        for line_ in ascii_table(['order_id', 'user_id', 'item', 'total_usd', 'status', 'created_at'], [('ORD-88214', 1, 'Nexus Pro Annual', '1188.00', 'paid', '2026-12-19 14:22:08'), ('ORD-88219', 7, 'Nexus API Tier 3', '540.00', 'paid', '2026-12-20 08:41:55'), ('ORD-88226', 12, 'Nexus Backup Addon', '96.00', 'pending', '2026-12-22 17:03:19'), ('ORD-88231', 1, 'Nexus Pro Monthly', '99.00', 'refunded', '2026-12-23 21:16:40')]):
+            print(line_)
+            wait(0.07 + random.random() * 0.09)
+    sqlmap_log('INFO', f"fetched data logged to text files under '/root/.local/share/sqlmap/output/{ip}'", 0.26)
+    print()
+    print(green('[*]') + f' ending @ {now_time()} /{date_slash()}/')
+    print()
+    wait(0.3)
+
+
+HYDRA_USAGE = 'Usage: hydra [[[-l LOGIN|-L FILE] [-p PASS|-P FILE]] | [-C FILE]] [-e nsr] [-o FILE] [-t TASKS] [-M FILE [-T TASKS]] [-w TIME] [-W TIME] [-f] [-s PORT] [-S] [-vV] [-d] [-O FILE] [-q] server service [OPT]'
+HYDRA_WRONG = ['123456', 'password', 'admin123', 'qwerty', 'letmein', 'nexus2025', 'Welcome1', 'admin@123']
+HYDRA_PASSWORD = 'N3xus@2026!'
+
+
+def cmd_hydra(rest):
+    toks = rest.split()
+    login = None
+    single_pass = None
+    verbose = False
+    port_opt = None
+    out_file = None
+    tasks = 4
+    positional = []
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t in ('-l', '-L', '-p', '-P', '-t', '-s', '-o', '-M', '-w', '-W', '-e', '-C', '-m', '-d'):
+            if i + 1 >= len(toks):
+                print(red(f'[ERROR] option {t} requires an argument'))
+                print(HYDRA_USAGE)
+                return
+            val = toks[i + 1]
+            i += 2
+            if t == '-l':
+                login = val
+            elif t == '-L':
+                login = 'admin'
+            elif t == '-p':
+                single_pass = val
+            elif t == '-s':
+                port_opt = val
+            elif t == '-o':
+                out_file = val
+            elif t == '-t':
+                try:
+                    tasks = max(1, int(val))
+                except ValueError:
+                    tasks = 4
+            continue
+        if t in ('-V', '-v', '-vv', '-f', '-I', '-q', '-S', '-b', '-u'):
+            if t in ('-V', '-v', '-vv'):
+                verbose = True
+            i += 1
+            continue
+        if t.startswith('-') and len(t) > 1:
+            print(red(f'[ERROR] Unknown option: {t}'))
+            print(HYDRA_USAGE)
+            return
+        positional.append(t)
+        i += 1
+    host_raw = None
+    svc = None
+    url_port = None
+    if positional and '://' in positional[0]:
+        svc = positional[0].split('://', 1)[0].lower()
+        hostport = positional[0].split('://', 1)[1].split('/', 1)[0]
+        if ':' in hostport:
+            host_raw, url_port = hostport.split(':', 1)
+        else:
+            host_raw = hostport
+    elif len(positional) >= 2:
+        host_raw, svc = positional[0], positional[1].lower()
+    elif len(positional) == 1:
+        host_raw = positional[0]
+        svc = 'ssh'
+    if not host_raw or not login:
+        print(HYDRA_USAGE)
+        return
+    if svc != 'ssh':
+        print(red(f'[ERROR] Unknown service: {svc}'))
+        return
+    if IPV4_RE.match(host_raw):
+        ip = host_raw
+        host = STATE['host'] if ip == STATE['ip'] else auto_host(ip)
+    elif host_raw.lower() == STATE['host'].lower():
+        ip = STATE['ip']
+        host = STATE['host']
+    else:
+        print(red(f'[ERROR] could not resolve host: {host_raw}'))
+        return
+    try:
+        port = int(port_opt or url_port or 22)
+    except ValueError:
+        port = 22
+    print(cyan('Hydra v9.5 (c) 2023 by van Hauser/THC & David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).'))
+    print()
+    wait(0.26 + random.random() * 0.32)
+    print(f'Hydra (https://github.com/vanhauser-thc/thc-hydra) starting at {now_date()}:{now_time()[6:]}')
+    prof = host_profile(ip)
+    open_nums = {port_num(p[0]) for p in prof['ports']} if prof['private'] else set()
+    if port not in open_nums:
+        print(red(f'[ERROR] could not connect to {ip}:{port} - Connection refused'))
+        print(f'Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at {now_date()}')
+        return
+    print(f'[DATA] max {tasks} tasks per 1 server, overall {tasks} tasks, 14344399 login tries (l:1/p:14344399), ~{14344399 // tasks} tries per task')
+    print(f'[DATA] attacking ssh://{ip}:{port}/')
+    wait(0.52 + random.random() * 0.48)
+    rng = random.Random(hash_str('hydra:' + ip + ':' + (login or 'admin')))
+    if single_pass is not None:
+        candidates = [single_pass]
+    else:
+        candidates = list(HYDRA_WRONG) + [HYDRA_PASSWORD]
+    n = 0
+    found = False
+    for pw in candidates:
+        n += 8 + int(rng.random() * 35)
+        if verbose:
+            print(dim(f'[ATTEMPT] target {ip} - login: "{login}" - pass: "{pw}" - {n} of 14344399'))
+            wait(0.16 + random.random() * 0.26)
+        if pw == HYDRA_WRONG[3]:
+            print(yellow('[STATUS] 124.00 tries/min, 124 tries in 00:01h, 14344275 to do in 1927:08h, ' + f'{tasks} active'))
+            wait(0.62 + random.random() * 0.52)
+        if pw == HYDRA_WRONG[4]:
+            print(red(f'[ERROR] could not connect to {ip}:{port} - Connection refused, retrying in 2s'))
+            wait(1.7 + random.random() * 0.6)
+        if pw == HYDRA_PASSWORD:
+            found = True
+            break
+    if found:
+        wait(0.82 + random.random() * 0.72)
+        print(green(f'[{port}][ssh]') + f' host: {ip}   login: ' + bold(login) + '   password: ' + bold(HYDRA_PASSWORD))
+        wait(0.62 + random.random() * 0.52)
+        print(green('1 of 1 target successfully completed, 1 valid password found'))
+        STATE['cred'] = {'user': login, 'password': HYDRA_PASSWORD}
+    else:
+        print(yellow('[STATUS] 612.00 tries/min, 612 tries in 00:02h, 14343787 to do in 390:37h, ' + f'{tasks} active'))
+        print('1 of 1 target completed, 0 valid password found')
+    print(f'Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at {now_date()}')
+    if out_file:
+        print(f'[INFO] session log saved to {out_file}')
+    print()
+
+
+MSF_MODULES = [
+    ('exploit/linux/http/nexus_upload_rce', '2025-11-18', 'excellent', 'Yes', 'Nexus Web Portal authenticated file upload RCE'),
+    ('auxiliary/scanner/ssh/ssh_login', '2011-06-17', 'normal', 'No', 'SSH Login Check Scanner'),
+    ('exploit/multi/handler', '', 'manual', 'No', 'Generic Payload Handler'),
+    ('post/linux/gather/enum_system', '2010-10-13', 'normal', 'No', 'Linux System Information Discovery'),
+]
+
+
+def read_secret(prompt):
+    sys.stdout.write(prompt)
+    sys.stdout.flush()
+    if sys.stdin.isatty():
+        import getpass
+        try:
+            value = getpass.getpass('')
+        except Exception:
+            value = input()
+    else:
+        value = sys.stdin.readline()
+        if value == '':
+            raise EOFError()
+        value = value.rstrip('\r\n')
+    return value
+
+
+def new_msf_mode():
+    return {'type': 'msf', 'module': None, 'opts': {'RHOSTS': None, 'RPORT': '8080', 'LHOST': TUN_IP, 'LPORT': '4444', 'PAYLOAD': 'cmd/unix/python/meterpreter/reverse_tcp', 'AutoCheck': 'true'}}
+
+
+def msf_banner():
+    print(cyan('       =[ metasploit v6.4.57-dev                          ]'))
+    print(cyan('+ -- --=[ 2503 exploits - 1289 auxiliary - 432 post       ]'))
+    print(cyan('+ -- --=[ 1461 payloads - 47 encoders - 11 nops           ]'))
+    print(cyan('+ -- --=[ 9 evasion                                       ]'))
+    print()
+
+
+def msf_prompt(mode):
+    if mode.get('module'):
+        return cyan(f'msf6 {mode["module"]} >') + ' '
+    return cyan('msf6 >') + ' '
+
+
+def current_prompt():
+    mode = STATE.get('mode')
+    if not mode:
+        return kali_first(), kali_sign()
+    t = mode['type']
+    if t == 'msf':
+        return None, msf_prompt(mode)
+    if t == 'meterpreter':
+        return None, red('meterpreter >') + ' '
+    if t == 'victim':
+        host = STATE['host']
+        if mode.get('root'):
+            return None, green(f'root@{host}') + ':/' + red('#') + ' '
+        return None, green(f'www-data@{host}') + ':/' + red('$') + ' '
+    if t == 'ssh':
+        host = mode['host']
+        if mode.get('root'):
+            return None, green(f'root@{host}') + ':' + blue('~') + red('#') + ' '
+        return None, green(f'{mode["user"]}@{host}') + ':' + blue('~') + red('$') + ' '
+    return kali_first(), kali_sign()
+
+
+def msf_search(term):
+    term = (term or '').lower()
+    rows = [m for m in MSF_MODULES if not term or term in m[0].lower() or term in m[4].lower()]
+    print()
+    print('Matching Modules')
+    print('================')
+    print()
+    print('   #  Name                                                   Disclosure Date  Rank       Check  Description')
+    print('   -  ----                                                   ---------------  ----       -----  -----------')
+    for n, (name, date, rank, check, desc) in enumerate(rows):
+        print(f'   {n}  {name:<54} {date:<16} {rank:<10} {check:<6} {desc}')
+    print()
+    if not rows:
+        print('Interrupt: use the \'exit\' command to quit')
+
+
+def msf_show_options(mode):
+    print()
+    print(f'Module options ({mode["module"]}):')
+    print()
+    print('   Name     Current Setting                              Required  Description')
+    print('   ----     ---------------                              --------  -----------')
+    opts = mode['opts']
+    for key, desc in [('RHOSTS', 'The target host(s)'), ('RPORT', 'The target port'), ('LHOST', 'The listen address (an interface may be specified)'), ('LPORT', 'The listen port'), ('PAYLOAD', 'The payload to use'), ('AutoCheck', 'Run automatic check before exploit')]:
+        cur = opts.get(key)
+        if cur is None:
+            cur = ''
+        if key == 'AutoCheck':
+            continue
+        print(f'   {key:<8} {str(cur):<48} yes       {desc}')
+    if opts.get('AutoCheck') is not None:
+        pass
+    print()
+
+
+def msf_exploit(mode):
+    ip = mode['opts'].get('RHOSTS')
+    prof = host_profile(ip)
+    lhost = mode['opts'].get('LHOST') or TUN_IP
+    lport = mode['opts'].get('LPORT') or '4444'
+    rport = mode['opts'].get('RPORT') or '8080'
+    if not prof['private']:
+        print(red('[-] Exploit failed: The target is not reachable.'))
+        return
+    STATE['sess_seq'] = STATE.get('sess_seq', 0) + 1
+    sid = STATE['sess_seq']
+    data_rec = breach_data(ip)
+    print(blue('[*]') + f' Started reverse TCP handler on {lhost}:{lport}')
+    wait(0.42 + random.random() * 0.32)
+    ac = str(mode['opts'].get('AutoCheck', 'true')).lower() not in ('false', '0', 'no')
+    if ac:
+        print(blue('[*]') + ' Running automatic check ("set AutoCheck false" to disable)')
+        wait(0.48 + random.random() * 0.42)
+        print(green('[+]') + ' The target is vulnerable.')
+    print(blue('[*]') + ' Uploading payload to /uploads/tmp_8f3a2c.jsp ...')
+    wait(0.68 + random.random() * 0.52)
+    print(yellow('[!]') + f' connection timed out on {ip}:{rport}, retrying in 2s ...')
+    wait(1.7 + random.random() * 0.7)
+    print(blue('[*]') + ' Triggering payload...')
+    wait(0.54 + random.random() * 0.44)
+    print(blue('[*]') + f' Sending stage (24772 bytes) to {ip}')
+    wait(0.82 + random.random() * 0.54)
+    print(blue('[*]') + f' Meterpreter session {sid} opened ({lhost}:{lport} -> {ip}:{data_rec["sess_port"]}) at {now_date()}:{now_time()[6:]} {tz_offset()}')
+    STATE['pwned'] = True
+    STATE['sessions'].append({'id': sid, 'name': '', 'type': 'meterpreter', 'info': f'www-data @ {STATE["host"] if ip == STATE["ip"] else auto_host(ip)}', 'ip': ip, 'port': data_rec['sess_port'], 'lhost': lhost, 'lport': lport, 'root': False})
+
+
+def msf_exec(line):
+    mode = STATE['mode']
+    s = line.strip()
+    if not s:
+        return
+    parts = s.split(None, 1)
+    cmd = parts[0].lower()
+    rest = parts[1].strip() if len(parts) > 1 else ''
+    if cmd == 'search':
+        msf_search(rest)
+        return
+    if cmd == 'use':
+        if not rest:
+            print('[-] Usage: use <module>')
+            return
+        for m in MSF_MODULES:
+            if m[0] == rest:
+                mode['module'] = rest
+                if rest == 'exploit/linux/http/nexus_upload_rce':
+                    print(blue('[*]') + ' No payload configured, defaulting to cmd/unix/python/meterpreter/reverse_tcp')
+                return
+        print(red(f'[-] Failed to load module: {rest}'))
+        return
+    if cmd == 'show':
+        if rest.startswith('options'):
+            if not mode.get('module'):
+                print(red('[-] No module selected. Use \'use <module>\' first.'))
+                return
+            msf_show_options(mode)
+            return
+        if rest.startswith('payloads'):
+            print()
+            print('Compatible Payloads')
+            print('===================')
+            print()
+            print('   #  Name                                                Disclosure Date  Rank    Check  Description')
+            print('   -  ----                                                ---------------  ----    -----  -----------')
+            print('   0  cmd/unix/python/meterpreter/reverse_tcp                               manual  No     Python Meterpreter, Python reverse TCP stager')
+            print('   1  linux/x64/meterpreter/reverse_tcp                                     manual  No     Linux x64 Meterpreter, Reverse TCP stager')
+            print()
+            return
+        print(red(f'[-] Invalid module option: {rest}'))
+        return
+    if cmd in ('set', 'setg'):
+        if not rest:
+            print(f'[-] Usage: {cmd} <option> <value>')
+            return
+        kv = rest.split(None, 1)
+        if len(kv) < 2:
+            print(f'[-] Usage: {cmd} <option> <value>')
+            return
+        key, val = kv[0].upper(), kv[1].strip()
+        if key == 'RHOSTS' and not IPV4_RE.match(val):
+            print(red(f'[-] Invalid RHOSTS value: {val}'))
+            return
+        mode['opts'][key] = val
+        print(f'{key} => {val}')
+        return
+    if cmd == 'check':
+        if not mode.get('module'):
+            print(red('[-] No module selected. Use \'use <module>\' first.'))
+            return
+        rh = mode['opts'].get('RHOSTS')
+        if not rh:
+            print(red('[-] Msf::OptionValidateError The following options are missing: RHOSTS'))
+            return
+        prof = host_profile(rh)
+        if mode['module'] == 'exploit/linux/http/nexus_upload_rce':
+            print(blue('[*]') + f' {rh}:{mode["opts"].get("RPORT") or "8080"} - checking target ...')
+            wait(0.8 + random.random() * 0.7)
+            if prof['private']:
+                print(green('[+]') + ' The target appears to be vulnerable. Nexus Upload 4.2.1 detected.')
+            else:
+                print(yellow('[!]') + ' The target is not exploitable.')
+            return
+        if mode['module'] == 'auxiliary/scanner/ssh/ssh_login':
+            print(blue('[*]') + f' {rh}:22 - SSH - Checking host...')
+            wait(0.5)
+            print(green('[+]') + f' {rh}:22 - SSH server version: {prof["ssh"] if prof["private"] else "OpenSSH_8.9p1"}')
+            return
+        print(red('[-] Check failed: Check not supported for this module.'))
+        return
+    if cmd in ('run', 'exploit'):
+        if not mode.get('module'):
+            print(red('[-] No module selected. Use \'use <module>\' first.'))
+            return
+        mod = mode['module']
+        if mod == 'exploit/linux/http/nexus_upload_rce':
+            rh = mode['opts'].get('RHOSTS')
+            if not rh:
+                print(red('[-] Msf::OptionValidateError The following options are missing: RHOSTS'))
+                return
+            msf_exploit(mode)
+            return
+        if mod == 'auxiliary/scanner/ssh/ssh_login':
+            rh = mode['opts'].get('RHOSTS') or STATE['ip']
+            prof = host_profile(rh)
+            if not prof['private']:
+                print(yellow('[!]') + f' {rh}:22 - SSH - Connection refused')
+                return
+            print(blue('[*]') + f' {rh}:22 - SSH - Starting bruteforce')
+            wait(0.5)
+            print(dim(f'[ATTEMPT] target {rh} - login: "admin" - pass: "admin123"'))
+            wait(0.4)
+            print(green(f'[+] {rh}:22 - Success: \'admin:{HYDRA_PASSWORD}\' \'uid=1000(admin) gid=1000(admin) groups=1000(admin),27(sudo)\''))
+            STATE['cred'] = {'user': 'admin', 'password': HYDRA_PASSWORD}
+            return
+        if mod == 'exploit/multi/handler':
+            print(blue('[*]') + f' Started reverse TCP handler on {mode["opts"].get("LHOST") or TUN_IP}:{mode["opts"].get("LPORT") or "4444"}')
+            print(blue('[*]') + ' Starting the payload handler...')
+            return
+        if mod == 'post/linux/gather/enum_system':
+            print(red('[-] Msf::OptionValidateError The following options are missing: SESSION'))
+            return
+        print(red('[-] Exploit failed: The module is not configured.'))
+        return
+    if cmd == 'sessions':
+        if rest.startswith('-i'):
+            sid_raw = rest[2:].strip()
+            try:
+                sid = int(sid_raw)
+            except ValueError:
+                print(red(f'[-] Invalid session identifier: {sid_raw}'))
+                return
+            for sess in STATE['sessions']:
+                if sess['id'] == sid:
+                    print(blue('[*]') + f' Starting interaction with {sid}...')
+                    STATE['mode'] = {'type': 'meterpreter', 'sid': sid, 'msf': mode}
+                    return
+            print(red(f'[-] Invalid session identifier: {sid}'))
+            return
+        if rest and rest.isdigit():
+            for sess in STATE['sessions']:
+                if sess['id'] == int(rest):
+                    print(blue('[*]') + f' Starting interaction with {rest}...')
+                    STATE['mode'] = {'type': 'meterpreter', 'sid': int(rest), 'msf': mode}
+                    return
+            print(red(f'[-] Invalid session identifier: {rest}'))
+            return
+        if not STATE['sessions']:
+            print('There are no sessions to interact with.')
+            return
+        print('Active sessions')
+        print('===============')
+        print()
+        print('  Id  Name  Type                     Information             Connection')
+        print('  --  ----  ----                     -----------             ----------')
+        for sess in STATE['sessions']:
+            conn = f'{sess.get("lhost", TUN_IP)}:{sess.get("lport", "4444")} -> {sess["ip"]}:{sess["port"]} ({sess["ip"]})'
+            print(f'  {sess["id"]}         map_erpreter  python/linux             {sess["info"]:<23} {conn}')
+        print()
+        return
+    if cmd == 'back':
+        if mode.get('module'):
+            mode['module'] = None
+        else:
+            print(red('[-] Already at the top level.'))
+        return
+    if cmd in ('exit', 'quit'):
+        STATE['mode'] = None
+        return
+    if cmd in ('help', '?'):
+        print('Core Commands')
+        print('=============')
+        print('    Command       Description')
+        print('    -------       -----------')
+        print('    back          Move back from the current context')
+        print('    check         Check if a target is exploitable')
+        print('    exploit       Run the module')
+        print('    help          Help menu')
+        print('    search        Search for modules')
+        print('    sessions      Dump session listings and display information about sessions')
+        print('    set           Set a context-specific variable to a value')
+        print('    show          Displays modules, payloads or options')
+        print('    use           Interact with a module by name or search term/index')
+        print('    exit          Exit the console')
+        return
+    print(red(f'[-] Unknown command: {cmd}.'))
+
+
+def find_session(sid):
+    for sess in STATE['sessions']:
+        if sess['id'] == sid:
+            return sess
+    return None
+
+
+def meterpreter_exec(line):
+    mode = STATE['mode']
+    sess = find_session(mode['sid'])
+    if not sess:
+        STATE['mode'] = mode.get('msf') or new_msf_mode()
+        return
+    s = line.strip()
+    if not s:
+        return
+    parts = s.split(None, 1)
+    cmd = parts[0].lower()
+    rest = parts[1].strip() if len(parts) > 1 else ''
+    ip = sess['ip']
+    host = STATE['host'] if ip == STATE['ip'] else auto_host(ip)
+    prof = host_profile(ip)
+    if cmd == 'getuid':
+        print('Server username: ' + ('root' if sess['root'] else 'www-data'))
+        return
+    if cmd == 'getsystem':
+        if sess['root']:
+            print(red('[-] Already running as root'))
+            return
+        wait(0.4)
+        print('...got system via technique 1 (Named Pipe Impersonation (In Memory/Admin)).')
+        sess['root'] = True
+        return
+    if cmd == 'sysinfo':
+        print(f'Computer        : {host}')
+        print(f'OS              : {prof["os_name"]} (Linux {prof["kernel"]})')
+        print('Architecture    : x64')
+        print('Language        : en_US')
+        print('Domain          : WORKGROUP')
+        print('Logged On Users : 3')
+        print('Meterpreter     : python/linux')
+        return
+    if cmd == 'hashdump':
+        print('admin:$6$tK9xQ2mR$Yb8xQ2vN5cJ7wK1pD4sA6fG9hM3zC0eR7uT2iO5pL8kF1nX:1000:1000:admin:/home/admin:/bin/bash')
+        print('deploy:$6$pW4mR7vT$9cK2xL5nQ8wJ3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD:1001:1001:deploy:/home/deploy:/bin/bash')
+        print('backup:$6$zL2cV8nB$3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD4wJ7fH6dA1sG:1002:1002:backup:/home/backup:/usr/sbin/nologin')
+        return
+    if cmd in ('background', 'bg'):
+        print(blue('[*]') + f' Backgrounding session {sess["id"]}...')
+        STATE['mode'] = mode.get('msf') or new_msf_mode()
+        return
+    if cmd in ('exit', 'quit'):
+        STATE['sessions'] = [x for x in STATE['sessions'] if x['id'] != sess['id']]
+        print(blue('[*]') + f' {ip} - Meterpreter session {sess["id"]} closed.  Reason: User exit')
+        STATE['mode'] = mode.get('msf') or new_msf_mode()
+        return
+    if cmd == 'shell':
+        print('Process 48213 created.')
+        print('Channel 1 created.')
+        STATE['mode'] = {'type': 'victim', 'sid': sess['id'], 'root': sess['root'], 'msf': mode.get('msf')}
+        return
+    if cmd == 'download':
+        args = rest.split()
+        if not args:
+            print(red('[-] Usage: download <remote path> [local path]'))
+            return
+        remote = args[0]
+        dest = args[1] if len(args) > 1 else '/root/loot/'
+        base = remote.rsplit('/', 1)[-1]
+        if dest.endswith('/'):
+            dest = dest + base
+        print(blue('[*]') + f' Downloading: {remote} -> {dest}')
+        if not remote.startswith('/'):
+            remote = '/var/www/html/' + remote
+        size_mib = LOOT_MIB if base.endswith('.sql.gz') else 42.6
+        label = '1.20 GiB' if base.endswith('.sql.gz') else f'{size_mib:.1f} MiB'
+        download_progress(size_mib, 3.4, label)
+        wait(0.2)
+        print(green('[+]') + f' download   : {remote} -> {dest}')
+        STATE['downloaded'].append(dest)
+        return
+    if cmd == 'screenshot':
+        name = f'screenshot_{stamp_compact()}.jpeg'
+        print(blue('[*]') + ' Screenshot saved to target as /tmp/' + name)
+        print(green('[+]') + ' Screenshot saved to: /root/loot/' + name)
+        STATE['downloaded'].append('/root/loot/' + name)
+        return
+    if cmd in ('ipconfig', 'ifconfig'):
+        mac = rand_mac(random.Random(hash_str('recon:' + ip + ':' + day_key()))).split(' ')[0]
+        print('Interface  1')
+        print('============')
+        print('Name         : eth0')
+        print(f'Hardware MAC : {mac}')
+        print(f'IPv4 Address : {ip}')
+        print('Netmask      : 255.255.255.0')
+        print(f'IPv4 Address : {TUN_IP}')
+        print('Netmask      : 255.255.255.0')
+        print()
+        return
+    if cmd == 'ls':
+        print('/var/www/html')
+        print('=============')
+        print()
+        print('Mode              Size  Type  Last modified              Name')
+        print('----              ----  ----  -------------              ----')
+        print('100644/rw-r--r--  1652  fil   2026-03-14 11:08:22 +0000  index.php')
+        print('100644/rw-r--r--  4180  fil   2026-03-14 11:08:22 +0000  login.php')
+        print('100644/rw-r--r--  2841  fil   2026-04-02 09:41:10 +0000  upload.php')
+        print('40755/rwxr-xr-x   4096  dir   2026-11-28 17:22:54 +0000  uploads')
+        print('100644/rw-r--r--   291  fil   2026-01-19 13:02:47 +0000  config.php')
+        print()
+        return
+    if cmd == 'ps':
+        print('Process List')
+        print('============')
+        print()
+        print(' PID   Name         Arch  Session  User                          Path')
+        print(' ----  -----------  ----  -------  ----------------------------  ------------------------------')
+        print(' 1     systemd      x64   0        root                          /sbin/init')
+        print(' 812   sshd         x64   0        root                          /usr/sbin/sshd')
+        print(' 934   nginx        x64   0        root                          /usr/sbin/nginx')
+        print(' 1204  mysqld       x64   0        mysql                         /usr/sbin/mysqld')
+        print(' 1418  php-fpm8.1   x64   0        www-data                      /usr/sbin/php-fpm8.1')
+        print(' 2981  cron         x64   0        root                          /usr/sbin/cron')
+        print()
+        return
+    if cmd == 'pwd':
+        print('/var/www/html')
+        return
+    if cmd == 'cat':
+        if rest in ('/etc/passwd', ''):
+            print('root:x:0:0:root:/root:/bin/bash')
+            print('daemon:x:1:1:daemon:/usr/sbin:/usr/sbin/nologin')
+            print('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin')
+            print('mysql:x:111:116:MySQL Server:/var/lib/mysql:/bin/false')
+            print('admin:x:1000:1000:admin:/home/admin:/bin/bash')
+            print('deploy:x:1001:1001:deploy:/home/deploy:/bin/bash')
+            print('backup:x:1002:1002:backup:/home/backup:/usr/sbin/nologin')
+            return
+        print(red(f'[-] File not found: {rest}'))
+        return
+    if cmd in ('help', '?'):
+        print('Core Commands')
+        print('=============')
+        print('    Command       Description')
+        print('    -------       -----------')
+        print('    background    Backgrounds the current session')
+        print('    download      Download a file')
+        print('    exit          Terminate the session')
+        print('    getsystem     Attempt to elevate your privilege')
+        print('    hashdump      Dumps the contents of the SAM database')
+        print('    ipconfig      Display interfaces')
+        print('    ps            List running processes')
+        print('    screenshot    Screenshot the target')
+        print('    shell         Drop into a system command shell')
+        print('    sysinfo       Gets information about the remote system')
+        return
+    print(red(f'[-] Unknown command: {cmd}.'))
+
+
+def victim_exec(line):
+    mode = STATE['mode']
+    s = line.strip()
+    if not s:
+        return
+    parts = s.split(None, 1)
+    cmd = parts[0]
+    rest = parts[1].strip() if len(parts) > 1 else ''
+    host = STATE['host']
+    prof = host_profile(STATE['ip'])
+    if cmd == 'id':
+        print('uid=0(root) gid=0(root) groups=0(root)' if mode.get('root') else 'uid=33(www-data) gid=33(www-data) groups=33(www-data)')
+        return
+    if cmd == 'whoami':
+        print('root' if mode.get('root') else 'www-data')
+        return
+    if cmd == 'pwd':
+        print('/var/www/html')
+        return
+    if cmd == 'hostname':
+        print(host)
+        return
+    if cmd == 'uname':
+        print(f'Linux {host} {prof["kernel"]} #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux')
+        return
+    if cmd == 'ls':
+        print('config.php  index.php  login.php  upload.php  uploads')
+        return
+    if cmd == 'cat' and rest == '/etc/passwd':
+        print('root:x:0:0:root:/root:/bin/bash')
+        print('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin')
+        print('admin:x:1000:1000:admin:/home/admin:/bin/bash')
+        return
+    if cmd == 'exit':
+        print('Channel 1 closed.')
+        STATE['mode'] = {'type': 'meterpreter', 'sid': mode['sid'], 'msf': mode.get('msf')}
+        return
+    print(f'sh: 1: {cmd}: not found')
+
+
+def ssh_exec(line):
+    mode = STATE['mode']
+    s = line.strip()
+    if not s:
+        return
+    parts = s.split(None, 1)
+    cmd = parts[0]
+    rest = parts[1].strip() if len(parts) > 1 else ''
+    host = mode['host']
+    prof = host_profile(mode['ip'])
+    root = mode.get('root', False)
+    if cmd == 'sudo' and rest == '-i':
+        try:
+            pw = read_secret('[sudo] password for admin: ')
+        except EOFError:
+            print()
+            return
+        print()
+        if pw == HYDRA_PASSWORD:
+            mode['root'] = True
+        else:
+            print('Sorry, try again.')
+            print('sudo: 1 incorrect password attempt')
+        return
+    if cmd == 'whoami':
+        print('root' if root else 'admin')
+        return
+    if cmd == 'id':
+        print('uid=0(root) gid=0(root) groups=0(root)' if root else 'uid=1000(admin) gid=1000(admin) groups=1000(admin),27(sudo)')
+        return
+    if cmd == 'pwd':
+        print('/root' if root else '/home/admin')
+        return
+    if cmd == 'hostname':
+        print(host)
+        return
+    if cmd == 'uname':
+        print(f'Linux {host} {prof["kernel"]} #1 SMP PREEMPT_DYNAMIC x86_64 GNU/Linux')
+        return
+    if cmd == 'ls':
+        print('backup  notes.txt  scripts  webapp')
+        return
+    if cmd == 'cat' and rest in ('notes.txt', '/home/admin/notes.txt'):
+        print(f'target: {host} ({mode["ip"]})')
+        print('web:    /var/www/html/login.php (POST user, pass)')
+        print('db:     nexus_prod on 127.0.0.1:3306')
+        print('backup: /srv/backup/nexus_prod_2026.sql.gz')
+        print('cron:   /etc/cron.d/nexus-sync')
+        return
+    if cmd == 'cat' and rest == '/etc/passwd':
+        print('root:x:0:0:root:/root:/bin/bash')
+        print('www-data:x:33:33:www-data:/var/www:/usr/sbin/nologin')
+        print('admin:x:1000:1000:admin:/home/admin:/bin/bash')
+        print('deploy:x:1001:1001:deploy:/home/deploy:/bin/bash')
+        print('backup:x:1002:1002:backup:/home/backup:/usr/sbin/nologin')
+        return
+    if cmd == 'cat' and rest == '/etc/hostname':
+        print(host)
+        return
+    if cmd == 'exit' or cmd == 'logout':
+        if root:
+            mode['root'] = False
+            return
+        print('logout')
+        print(f'Connection to {mode["ip"]} closed.')
+        STATE['mode'] = None
+        return
+    if cmd == 'clear':
+        sys.stdout.write('\033[2J\033[H' if TTY else '\n' * 40)
+        sys.stdout.flush()
+        return
+    print(f'bash: {cmd}: command not found')
+
+
+def cmd_ssh(rest):
+    toks = rest.split()
+    user = 'root'
+    target = None
+    port = 22
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t == '-p' and i + 1 < len(toks):
+            try:
+                port = int(toks[i + 1])
+            except ValueError:
+                port = 22
+            i += 2
+            continue
+        if t == '-l' and i + 1 < len(toks):
+            user = toks[i + 1]
+            i += 2
+            continue
+        if t in ('-i', '-o', '-F', '-J', '-L', '-R', '-D', '-b', '-c', '-E', '-e', '-m', '-O', '-Q', '-S', '-W', '-w') and i + 1 < len(toks):
+            i += 2
+            continue
+        if t.startswith('-'):
+            i += 1
+            continue
+        if target is None:
+            target = t
+        i += 1
+    if not target:
+        print('usage: ssh [-46AaCfGgKkMNnqsTtVvXxYy] [-B bind_interface] [-b bind_address] [-c cipher_spec]')
+        print('           [-D [bind_address:]port] [-E log_file] [-e escape_char] [-F configfile]')
+        print('           [-I pkcs11] [-i identity_file] [-J destination] [-L address]')
+        print('           [-l login_name] [-m mac_spec] [-O ctl_cmd] [-o option] [-p port]')
+        print('           [-Q query_option] [-R address] [-S ctl_path] [-W host:port]')
+        print('           [-w local_tun[:remote_tun]] destination [command [argument ...]]')
+        return
+    if '@' in target:
+        user, target = target.split('@', 1)
+    if IPV4_RE.match(target):
+        ip = target
+        host = STATE['host'] if ip == STATE['ip'] else auto_host(ip)
+    elif target.lower() == STATE['host'].lower():
+        ip = STATE['ip']
+        host = STATE['host']
+    elif target.lower() == 'localhost':
+        ip = '127.0.0.1'
+        host = 'localhost'
+    else:
+        print(red(f'ssh: Could not resolve hostname {target}: Name or service not known'))
+        return
+    if ip != STATE['ip']:
+        print(red(f'ssh: connect to host {ip} port {port}: Connection refused'))
+        return
+    try:
+        pw = read_secret(f"{target}'s password: " if False else f"{user}@{target}'s password: ")
+    except EOFError:
+        print()
+        return
+    print()
+    if user != 'admin' or pw != HYDRA_PASSWORD:
+        print('Permission denied, please try again.')
+        print(f'{user}@{ip}: Permission denied (publickey,password).')
+        return
+    prof = host_profile(ip)
+    print(f'Welcome to {prof["os_name"]} (GNU/Linux {prof["kernel"]} x86_64)')
+    print()
+    print(' * Documentation:  https://help.ubuntu.com')
+    print(' * Management:     https://landscape.canonical.com')
+    print(' * Support:        https://ubuntu.com/pro')
+    print()
+    print(f'  System information as of {time.strftime("%a %b %d %H:%M:%S %Z %Y")}')
+    print()
+    print('  System load:  0.08              Processes:             148')
+    print('  Usage of /:   41.2% of 38.71GB  Users logged in:       1')
+    print('  Memory usage: 37%               IPv4 address for eth0: ' + ip)
+    print('  Swap usage:   0%')
+    print()
+    print(f'Last login: {login_stamp()} from 10.10.14.5')
+    STATE['mode'] = {'type': 'ssh', 'user': 'admin', 'root': False, 'ip': ip, 'host': host}
+
+
+def run_mode(cmd):
+    mode = STATE.get('mode')
+    if not mode:
+        return run_command(cmd)
+    t = mode['type']
+    if t == 'msf':
+        msf_exec(cmd)
+    elif t == 'meterpreter':
+        meterpreter_exec(cmd)
+    elif t == 'victim':
+        victim_exec(cmd)
+    elif t == 'ssh':
+        ssh_exec(cmd)
+    return True
+
+
+def cmd_msfconsole(rest):
+    try:
+        toks = shlex.split(rest)
+    except ValueError:
+        toks = rest.split()
+    x_cmds = None
+    i = 0
+    while i < len(toks):
+        t = toks[i]
+        if t == '-x' and i + 1 < len(toks):
+            x_cmds = toks[i + 1]
+            i += 2
+            continue
+        if t in ('-q', '-n', '-v', '--quiet'):
+            i += 1
+            continue
+        if t in ('-r', '-e', '-p', '-c', '-o') and i + 1 < len(toks):
+            i += 2
+            continue
+        if t.startswith('-'):
+            print(red(f'msfconsole: invalid option: {t}'))
+            return
+        i += 1
+    msf_banner()
+    if x_cmds is not None:
+        STATE['mode'] = new_msf_mode()
+        for part in x_cmds.split(';'):
+            part = part.strip()
+            if not part:
+                continue
+            mode = STATE['mode']
+            if not mode:
+                break
+            if mode['type'] == 'msf':
+                print(msf_prompt(mode) + part)
+            elif mode['type'] == 'meterpreter':
+                print(red('meterpreter >') + ' ' + part)
+            elif mode['type'] == 'victim':
+                first, sign = current_prompt()
+                print((sign if sign else '') + part)
+            else:
+                first, sign = current_prompt()
+                print((sign if sign else '') + part)
+            wait(0.22 + random.random() * 0.2)
+            run_mode(part)
+        STATE['mode'] = None
+        print()
+        return
+    STATE['mode'] = new_msf_mode()
+
+
+BOT_DIR = os.path.join(os.path.expanduser('~'), '.nullpoint')
+BOT_CFG = os.path.join(BOT_DIR, 'bot.json')
+BOT_TOKEN_RE = re.compile(r'^\d{6,12}:[A-Za-z0-9_-]{30,}$')
+
+
+def bot_mask(tok):
+    bid, _, secret = tok.partition(':')
+    return f'{bid}:{secret[:2]}...'
+
+
+def load_bot_token():
+    try:
+        with open(BOT_CFG, 'r', encoding='utf-8') as fh:
+            data = json.load(fh)
+        tok = data.get('token') if isinstance(data, dict) else None
+        if tok and BOT_TOKEN_RE.match(tok):
+            return tok
+    except Exception:
+        pass
+    return None
+
+
+def bot_help():
+    print(dim('bot - NULLPOINT Telegram bot for PC and Termux'))
+    print('  ' + cyan('bot token') + ' <TOKEN>   save a token from @BotFather')
+    print('  ' + cyan('bot status') + '          show the saved token (masked)')
+    print('  ' + cyan('bot run') + '             start the bot in this terminal')
+    print('  ' + cyan('bot clear') + '           remove the saved token')
+    print(dim('token is stored in ~/.nullpoint/bot.json with 0600 permissions'))
+    print(dim('the bot talks to api.telegram.org only while it is running'))
+
+
+def cmd_bot(rest):
+    parts = rest.split(None, 1)
+    sub = parts[0].lower() if parts else ''
+    arg = parts[1].strip() if len(parts) > 1 else ''
+    if sub in ('', 'help'):
+        bot_help()
+        return
+    if sub == 'token':
+        if not arg:
+            print(yellow('[!]') + ' usage: bot token <TOKEN>')
+            return
+        tok = arg.split()[0]
+        if not BOT_TOKEN_RE.match(tok):
+            print(red('[!]') + ' invalid bot token format, expected 123456789:AA...')
+            return
+        try:
+            os.makedirs(BOT_DIR, exist_ok=True)
+            try:
+                os.chmod(BOT_DIR, 0o700)
+            except Exception:
+                pass
+            with open(BOT_CFG, 'w', encoding='utf-8') as fh:
+                json.dump({'token': tok}, fh)
+            try:
+                os.chmod(BOT_CFG, 0o600)
+            except Exception:
+                pass
+        except Exception as exc:
+            print(red('[!]') + f' cannot save token: {exc}')
+            return
+        print(green('[+]') + f' bot token saved to ~/.nullpoint/bot.json (bot id {tok.split(":")[0]}, {bot_mask(tok)})')
+        print(dim('start it with: bot run'))
+        return
+    if sub == 'status':
+        tok = load_bot_token()
+        if tok:
+            print(green('[+]') + f' bot token saved in ~/.nullpoint/bot.json (bot id {tok.split(":")[0]}, {bot_mask(tok)})')
+        else:
+            print(yellow('[-]') + ' no bot token saved')
+            print(dim('add one with: bot token <TOKEN>'))
+        return
+    if sub in ('clear', 'remove', 'off'):
+        if os.path.exists(BOT_CFG):
+            try:
+                os.remove(BOT_CFG)
+            except Exception as exc:
+                print(red('[!]') + f' cannot remove token: {exc}')
+                return
+            print(green('[+]') + ' bot token removed')
+        else:
+            print(yellow('[-]') + ' no bot token saved')
+        return
+    if sub == 'run':
+        tok = load_bot_token()
+        if not tok:
+            print(yellow('[!]') + ' no bot token saved')
+            print(dim('run: bot token <TOKEN>'))
+            return
+        here = os.path.dirname(os.path.abspath(__file__))
+        bot_path = os.path.join(here, 'bot.py')
+        if not os.path.exists(bot_path):
+            print(red('[!]') + ' bot.py not found next to nullpoint.py')
+            print(dim(f'expected: {bot_path}'))
+            return
+        print(blue('[*]') + f' starting NULLPOINT bot (bot id {tok.split(":")[0]}, Ctrl+C to stop) ...')
+        if here not in sys.path:
+            sys.path.insert(0, here)
+        try:
+            import bot
+            bot.run()
+        except KeyboardInterrupt:
+            print()
+            print(dim('bot stopped'))
+        except Exception as exc:
+            print(red('[!]') + f' failed to start bot: {exc}')
+        return
+    print(yellow('[!]') + f' unknown bot command: {sub}')
+    bot_help()
+
+
+def expand_history(cmd, hist):
+    if cmd == '!!':
+        if len(hist) < 2:
+            return None
+        return hist[-2]
+    if cmd.startswith('!') and len(cmd) > 1 and not cmd.startswith('! '):
+        prefix = cmd[1:]
+        for h in reversed(hist[:-1]):
+            if h.strip().startswith(prefix):
+                return h
+        return None
+    return cmd
+
+
 def show_loot():
     loot = STATE['loot']
     if not loot:
@@ -2905,12 +5215,29 @@ def cmd_get(rest):
     os.makedirs(LOOT_DIR, exist_ok=True)
     path = os.path.join(LOOT_DIR, os.path.basename(item['name']))
     data = item['body'].encode('utf-8') if loot['kind'] == 'gov' else b''
+    if loot['kind'] in ('gov', 'file'):
+        mib = LOOT_MIB
+        parts = item['size'].split()
+        try:
+            val = float(parts[0].replace(',', ''))
+            unit = parts[1].upper()
+            mib = val * 1024 if unit == 'GB' else (val / 1024 / 1024 if unit == 'KB' else val)
+        except Exception:
+            mib = 12.0
+        print(blue('[*]') + f' Downloading {item["name"]} ({item["size"]}) ...')
+        download_progress(mib, 1.4, item['size'])
+        wait(0.2)
+        print(green('[+]') + f' download : {item["name"]} -> {path}')
+        STATE['downloaded'].append(path)
     with open(path, 'wb') as f:
         f.write(data)
     print(green('[+]') + f' saved: {path} ({len(data)} bytes)')
 
 
 def cmd_web(rest):
+    if not rest.strip():
+        print(dim('usage: web <domain>   example: web example.com'))
+        return
     domain = parse_domain(rest)
     if not domain:
         print(yellow('[!]') + ' invalid domain')
@@ -2970,20 +5297,33 @@ def cmd_web(rest):
     print(f'    AAAA   {ipv6}')
     print(f'    NS     {ns1}, {ns2}')
     print(f'    MX     mail.{domain} (10)')
+    spf, dmarc = site_txt(domain, site['cat'])
+    print(f'    TXT    {spf}')
+    print(f'    TXT    {dmarc}')
     wait(0.28)
     print(f'[{now_time_ms()}] ' + blue('[*]') + f' whois: registrar {registrar} | created {year}-{month}-{day} | expires {exp_year}-{month}-{day}')
     wait(0.32)
     scripted(f'curl -sS -D - -o /dev/null --max-time 10 https://{domain}/')
     print(f'[{now_time_ms()}] ' + blue('[*]') + f' fetching https://{domain}/ ...')
     wait(0.52)
+    extra = site_extra(domain, site['cat'])
     print('    HTTP/2 200 OK')
     print(f'    server: {server}')
     print(f'    x-powered-by: {powered}')
+    print(f'    strict-transport-security: {extra["hsts"]}')
+    print(f'    x-frame-options: {extra["xfo"]}')
+    print(f'    set-cookie: {extra["cookie"]}')
     print(f'    title: {title}')
     wait(0.26)
     print(blue('[*]') + ' crawling: robots.txt (200), sitemap.xml (200), /login (200), /admin (302), /.git/config (403)')
     wait(0.28)
     print(f'[{now_time_ms()}] ' + blue('[*]') + f' fingerprint: {server} | {powered} | MySQL | jQuery {jq}')
+    wait(0.24 + random.random() * 0.2)
+    print(f'[{now_time_ms()}] ' + blue('[*]') + f' tls: {extra["cipher"].startswith("TLS_") and "TLSv1.3" or "TLSv1.2"}, cipher {extra["cipher"]}')
+    print(f'    subject={extra["subject"]}')
+    print(f'    issuer={extra["issuer"]}')
+    print(f'    notBefore={extra["not_before"]}')
+    print(f'    notAfter={extra["not_after"]}')
     wait(0.42 + random.random() * 0.38)
     print()
     scripted(f'nuclei -u https://{domain} -severity critical,high,medium -stats -silent')
@@ -3170,14 +5510,29 @@ def print_help():
     print('  ' + cyan('clear') + '              clear the terminal')
     print('  ' + cyan('help') + '               this list')
     print()
-    print(dim('keys: Ctrl+C abort, Ctrl+D exit'))
-
+    print(dim('real tools (parsed flags, same legend):'))
+    print('  ' + cyan('nmap') + ' [opts] [target]    e.g. nmap -sV -p 22,80,443 ' + STATE['ip'])
+    print('  ' + cyan('sqlmap') + ' -u <url> [--dbs|--dump]')
+    print('  ' + cyan('hydra') + ' -l admin -P rockyou.txt ssh://' + STATE['ip'])
+    print('  ' + cyan('msfconsole') + ' [-q] [-x "cmds"]   interactive msf6, sessions -i 1')
+    print('  ' + cyan('ssh') + ' admin@' + STATE['ip'] + '    login on the target after breach or hydra')
+    print('  ' + cyan('whois') + ', ' + cyan('dig') + ', ' + cyan('nslookup') + ', ' + cyan('curl') + ', ' + cyan('ping') + ', ' + cyan('traceroute') + ', ' + cyan('nc') + ', ' + cyan('whatweb'))
+    print('  ' + cyan('arp') + ' -a, ' + cyan('ip') + ' route, ' + cyan('ss') + ' -tunap, ' + cyan('cat') + ', ' + cyan('tail') + ' -f /var/log/auth.log, ' + cyan('history') + ', ' + cyan('ls'))
+    print()
+    print(dim('bot:'))
+    print('  ' + cyan('bot token') + ' <TOKEN>   save a Telegram bot token from @BotFather')
+    print('  ' + cyan('bot status') + ' | ' + cyan('bot run') + ' | ' + cyan('bot clear'))
+    print()
+    print(dim('keys: Ctrl+C abort, Ctrl+D exit, Tab complete, !! repeat last, !prefix repeat by prefix'))
 
 def run_command(cmd):
     parts = cmd.split()
     c = parts[0]
     rest = cmd[len(c):].strip()
     if c in ('exit', 'logout'):
+        if STATE.get('mode'):
+            STATE['mode'] = None
+            return True
         print('logout')
         return False
     if c == 'clear':
@@ -3208,6 +5563,21 @@ def run_command(cmd):
     if c == 'hostname':
         print('kali')
         return True
+    if c == 'date':
+        print(time.strftime('%a %b %d %H:%M:%S %Z %Y'))
+        return True
+    if c == 'uname':
+        if '-a' in rest:
+            print('Linux kali 6.6.15-amd64 #1 SMP PREEMPT_DYNAMIC Debian 6.6.15-2kali1 (2026-01-08) x86_64 GNU/Linux')
+        else:
+            print('Linux')
+        return True
+    if c == 'ls':
+        cmd_ls(rest)
+        return True
+    if c == 'cat':
+        cmd_cat(rest)
+        return True
     if c in ('recon', 'ghostrecon'):
         cmd_recon()
         return True
@@ -3229,15 +5599,117 @@ def run_command(cmd):
     if c in ('web', 'site', 'hack'):
         cmd_web(rest)
         return True
+    if c == 'nmap':
+        cmd_nmap(rest)
+        return True
+    if c == 'sqlmap':
+        cmd_sqlmap(rest)
+        return True
+    if c == 'hydra':
+        cmd_hydra(rest)
+        return True
+    if c in ('msfconsole', 'msf'):
+        cmd_msfconsole(rest)
+        return True
+    if c == 'ssh':
+        cmd_ssh(rest)
+        return True
+    if c == 'whois':
+        cmd_whois(rest)
+        return True
+    if c == 'dig':
+        cmd_dig(rest)
+        return True
+    if c == 'nslookup':
+        cmd_dig(rest, nslookup=True)
+        return True
+    if c == 'curl':
+        cmd_curl(rest)
+        return True
+    if c == 'ping':
+        cmd_ping(rest)
+        return True
+    if c in ('traceroute', 'tracert'):
+        cmd_traceroute(rest)
+        return True
+    if c in ('nc', 'netcat'):
+        cmd_nc(rest)
+        return True
+    if c == 'whatweb':
+        cmd_whatweb(rest)
+        return True
+    if c == 'arp':
+        cmd_arp(rest)
+        return True
+    if c == 'ip':
+        cmd_ip(rest)
+        return True
+    if c == 'route':
+        cmd_route(rest)
+        return True
+    if c in ('ss', 'netstat'):
+        cmd_ss(rest)
+        return True
+    if c == 'tail':
+        cmd_tail(rest)
+        return True
+    if c == 'history':
+        cmd_history(rest)
+        return True
+    if c == 'bot':
+        cmd_bot(rest)
+        return True
     print(f'zsh: command not found: {parts[0]}')
     return True
 
+def setup_readline():
+    try:
+        import readline
+    except Exception:
+        return
+    cmds = ['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'loot', 'get', 'install', 'apt', 'apt-get', 'deps', 'pkg', 'wipe', 'demo', 'target', 'status', 'opstat', 'ssh', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'msf', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ip', 'route', 'ss', 'cat', 'tail', 'history', 'ls', 'date', 'uname', 'whoami', 'id', 'pwd', 'hostname', 'bot', 'help', 'clear', 'exit']
+    domains = sorted(set(list(SITE_CATALOG.keys()) + list(GOV_BRANDS.keys())))
+    pkgs = sorted(APT_PKGS.keys())
+
+    def completer(text, state):
+        buf = readline.get_line_buffer()
+        stripped = buf.lstrip()
+        if ' ' not in stripped:
+            src = [c for c in cmds if c.startswith(text)]
+        else:
+            first = stripped.split()[0]
+            if first in ('web', 'site', 'hack', 'whois', 'dig', 'nslookup', 'curl', 'whatweb'):
+                src = [d for d in domains if d.startswith(text)]
+            elif first in ('ping', 'traceroute', 'or'):
+                src = [d for d in domains if d.startswith(text)]
+            elif first in ('install', 'apt', 'apt-get', 'deps', 'pkg'):
+                src = [k for k in pkgs if k.startswith(text)]
+            else:
+                src = []
+        try:
+            return src[state]
+        except IndexError:
+            return None
+
+    readline.set_completer(completer)
+    readline.set_completer_delims(' \t\n')
+    try:
+        readline.parse_and_bind('tab: complete')
+    except Exception:
+        try:
+            readline.parse_and_bind('bind ^I rl_complete')
+        except Exception:
+            pass
+
 
 def main_loop():
+    setup_readline()
     while True:
-        print(kali_first())
+        first, sign = current_prompt()
+        if first is not None:
+            print(first)
         try:
-            raw = input(kali_sign())
+            raw = input(sign)
         except EOFError:
             print('logout')
             return
@@ -3248,28 +5720,44 @@ def main_loop():
         cmd = raw.strip()
         if not cmd:
             continue
+        STATE['history'].append(cmd)
         try:
-            keep = run_command(cmd)
+            if not STATE.get('mode'):
+                expanded = expand_history(cmd, STATE['history'])
+                if expanded is None:
+                    print(red(f'zsh: event not found: {cmd}'))
+                    continue
+                if expanded != cmd:
+                    first2, sign2 = current_prompt()
+                    if first2 is not None:
+                        print(first2)
+                    print(sign2 + expanded)
+                    cmd = expanded
+                keep = run_command(cmd)
+            else:
+                keep = run_mode(cmd)
         except KeyboardInterrupt:
             sys.stdout.write('\n^C\n')
             sys.stdout.flush()
             continue
+        except EOFError:
+            print()
+            continue
         if not keep:
             return
-
 
 def main():
     args = sys.argv[1:]
     if '-h' in args or '--help' in args:
         print('NULLPOINT - fake hacking toolkit (simulation only)')
         print('usage: nullpoint [--help] [--version]')
-        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, install [pkg...], wipe, demo, status, clear, exit')
+        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, install [pkg...], wipe, demo, status, bot [token|status|run|clear], clear, exit')
+        print('tools: nmap, sqlmap, hydra, msfconsole, ssh, whois, dig, nslookup, curl, ping, traceroute, nc, whatweb, arp, ip, route, ss, cat, tail, history')
         return
     if '--version' in args:
         print('nullpoint 1.3')
         return
     main_loop()
-
 
 if __name__ == '__main__':
     main()
