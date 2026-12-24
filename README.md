@@ -20,7 +20,7 @@ NULLPOINT - это сборник фейковых хакерских утили
 - shellforge - "фреймворк эксплуатации": имитирует получение root-сессии и скачивание файла
 - blackout - "зачистка следов": имитирует уничтожение логов и очистку истории
 - opstat - "сводка операции": показывает состояние цели, доступа и следов
-- web (алиасы site, hack) - "взлом сайта" по домену: работает только с известными сайтами из каталога (игровые студии, киностудии, сайты `.gov`), показывает выдуманные DNS, whois, сервер и технологии, случайно "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и выкладывает "добычу" в `/root/loot`
+- web (алиасы site, hack) - "взлом сайта" по домену: работает с большим каталогом известных сайтов (игровые и киностудии, госсайты разных стран, крупные сервисы, банки, магазины, соцсети), показывает выдуманные DNS, whois, сервер и технологии, случайно "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и выкладывает "добычу" в `/root/loot`
 - target - смена цели прямо в терминале, без правки файлов
 
 Ни одна из утилит ничего не делает с реальной системой. Это симуляция для зрителя.
@@ -115,7 +115,18 @@ web https://www.irs.gov/
 web example.com
 ```
 
-Команда работает только с сайтами из встроенного каталога: популярные игровые студии, киностудии, сайты зоны `.gov`, плюс `example.com`, `example.org` и `example.net` для демонстрации. Если ввести домен, которого нет в каталоге, например `dhdhhdhdhdjsow.sks.sex`, терминал пишет, что хост не найден, и ничего не "находит":
+Команда работает только с сайтами из встроенного каталога. В нём больше 300 адресов:
+
+- игровые студии и издатели: Rockstar Games, Valve, EA, Ubisoft, Square Enix, Capcom, SEGA, Konami, Bandai Namco, 2K, Take-Two, Larian, Nintendo, PlayStation, Xbox, Steam, Epic Games, Riot Games, Blizzard, Bethesda, CD PROJEKT RED, HoYoverse, Roblox, Wargaming, GSC Game World, Naughty Dog, Remedy, IO Interactive, Paradox и другие;
+- киностудии и стриминги: Warner Bros., Universal, Sony Pictures, Disney, 20th Century Studios, Paramount, Lionsgate, MGM, A24, Miramax, StudioCanal, Pathe, Gaumont, Mosfilm, Lenfilm, Soyuzmultfilm, Studio Ghibli, TOHO, Toei, Yash Raj Films, T-Series, HBO, Hulu, Netflix, Prime Video, Pixar, DreamWorks, Crunchyroll и другие;
+- госсайты: ФБР, ЦРУ, АНБ, NASA, Белый дом, war.gov, Пентагон, IRS, DHS и другие ведомства США; MI5, MI6, GCHQ, Минобороны Великобритании; BND, BKA, Бундесвер; DGSE и правительство Франции; ФСБ, СВР, МВД, Кремль, Правительство России, ЦБ, Роскомнадзор, Госуслуги; Минобороны и МГБ Китая; полиция и Минобороны Японии; NIS и полиция Кореи; RAW, CBI, Минобороны и ISRO Индии; ABIN и Федеральная полиция Бразилии; СБУ, ГУР, Минобороны и НБУ Украины; Моссад, Шин-Бет и ЦАХАЛ; НАТО, Европол, Евроюст, Интерпол, ООН, МАГАТЭ, ОБСЕ, МВФ, Всемирный банк; ведомства Польши, Испании, Италии, Нидерландов, Турции, ЮАР, Сингапура, Швейцарии, Швеции, Норвегии, Финляндии, Австрии, Мексики, Аргентины, Бельгии, Канады, Австралии и других стран;
+- крупные сервисы и компании: Google, YouTube, Apple, Microsoft, GitHub, GitLab, OpenAI, Cloudflare, Wikipedia, Yandex, VK, Telegram, WhatsApp, Discord, Reddit, X, Instagram, Facebook, TikTok, LinkedIn, Twitch, Spotify, Snapchat, Pinterest;
+- магазины: Amazon, eBay, AliExpress, Ozon, Wildberries, Walmart, SHEIN, Temu, Nike, IKEA, H&M, Zara, adidas;
+- банки и криптобиржи: Сбербанк, Т-Банк, ВТБ, Альфа-Банк, Газпромбанк, Chase, Bank of America, Citibank, Wells Fargo, HSBC, Barclays, Binance, Coinbase, Kraken, Bybit, OKX, Blockchain.com, MetaMask, Trust Wallet;
+- операторы связи: МегаФон, МТС, Билайн, Ростелеком, Verizon, AT&T, Vodafone;
+- демо-домены: `example.com`, `example.org`, `example.net`.
+
+Если ввести домен, которого нет в каталоге, например `dhdhhdhdhdjsow.sks.sex`, терминал пишет, что хост не найден, и ничего не "находит":
 
 ```
 ┌──(root㉿kali)-[~]
@@ -136,14 +147,15 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
    - примерно в 7 случаях из 10 "находит" от 1 до 3 уязвимостей, сразу "эксплуатирует" главную из них, получает "root" и собирает "добычу";
    - в остальных случаях пишет, что эксплуатируемых уязвимостей нет и цель выглядит защищённой.
 5. Если "взлом" удался, терминал показывает список файлов в `/root/loot`. Скачать файл можно командой `get <файл>` или кликом по имени файла в веб-версии. Что лежит в "добыче", зависит от сайта:
-   - игровые студии (`rockstargames.com`, `ea.com`, `ubisoft.com`, `steampowered.com`, `epicgames.com`, `playstation.com`, `xbox.com`, `nintendo.com`, `riotgames.com`, `blizzard.com`, `bethesda.net`, `cdprojektred.com`, `minecraft.net`): установщики игр вроде `GTA6_PC_Setup.exe`. На деле это пустой файл размером 0 байт;
-   - киностудии и стриминги (`warnerbros.com`, `universalpictures.com`, `sonypictures.com`, `disney.com`, `netflix.com`, `primevideo.com`, `paramountpictures.com`, `lionsgate.com`, `mgm.com`, `pixar.com`, `dreamworks.com`): "фильмы" вроде `Dune_Part_Three_2026_1080p.mp4`. При скачивании открывается Рикролл;
-   - сайты `.gov` (`whitehouse.gov`, `fbi.gov`, `cia.gov`, `nasa.gov`, `irs.gov`, `dhs.gov`, любой другой `.gov`): "государственные" файлы вроде `area51_inventory_2026.pdf` или `ufo_files_release_2026.zip`. Это маленькие текстовые файлы с шапкой TOP SECRET и выдуманным содержимым;
+   - игровые студии: установщики игр вроде `GTA6_PC_Setup.exe`, `Half_Life_3_Setup.exe`, `Baldurs_Gate_4_Setup.exe` или `S_T_A_L_K_E_R_3_Setup.exe`. На деле это пустой файл размером 0 байт;
+   - киностудии и стриминги: "фильмы" и сериалы вроде `Dune_Part_Three_2026_1080p.mp4`, `The_Backrooms_2026_1080p.mp4`, `Spirited_Away_4K_Remaster.mp4` или `House_of_the_Dragon_Season_3_4K.mp4`. При скачивании открывается Рикролл;
+   - госсайты: "государственные" файлы, набор зависит от страны. США: `area51_inventory_2026.pdf`, `ufo_files_release_2026.zip`, `centcom_strike_log_2026.csv`; Великобритания: `mi6_agent_roster.csv`, `gchq_signal_intercepts_2026.log`, `downing_street_visitor_logs.csv`; Германия: `bnd_agent_database.sql`, `bundestag_visitor_logs.csv`; Франция: `dgse_agent_roster.csv`, `diplomatic_cables_2026.zip`; Россия: `kremlin_visitor_logs.csv`, `fsb_agent_roster.csv`, `gosuslugi_user_dump.sql.gz`; Китай: `pla_officer_database.sql`, `mps_hukou_export.sql.gz`; Япония: `psia_agent_roster.csv`, `jma_tsunami_model_2026.zip`; Корея: `nis_agent_roster.csv`, `blue_house_visitor_logs.csv`; Индия: `raw_agent_roster.csv`, `aadhaar_export.sql.gz`; Бразилия: `pf_investigations_2026.sql`, `abin_agent_roster.csv`; Украина: `sbu_agent_roster.csv`, `gur_operations_2026.pdf`; Израиль: `mossad_agent_roster.csv`, `shin_bet_watchlist_2026.csv`; НАТО, ЕС, ООН и другие международные организации: `nato_defcon_playbook_2027.pdf`, `europol_operations_2026.sql`, `un_peacekeeping_roster.csv`; для остальных стран: `defence_deployment_plan_2027.pdf`, `intelligence_agent_roster.csv`, `national_id_export.sql.gz`. Это маленькие текстовые файлы с шапкой TOP SECRET и выдуманным содержимым;
+   - крупные сервисы, магазины, банки и операторы связи: тематические файлы вроде `gmail_user_export.sql.gz`, `repositories_backup.tar.zst`, `users_database.sql.gz`, `orders_database.sql.gz`, `clients_database.sql.gz`, `card_pan_dump.txt`, `subscriber_database.sql.gz` и `call_detail_records_2026.tar.gz`. Это пустые файлы;
    - `example.com`, `example.org`, `example.net`: дампы сайта, тоже пустые файлы.
 
 Скачанные файлы в веб-версии сохраняет браузер. В консольной версии `get` кладёт их в `~/nullpoint-loot/`. Для фильмов консоль печатает ссылку на Рикролл.
 
-Профиль сайта (IP, регистратор, сервер, технологии) для одного домена всегда одинаковый, а результат скана случайный при каждом запуске: можно повторить `web rockstargames.com` и получить другой исход. Схема `http://` или `https://`, `www.` и путь после слэша отбрасываются автоматически. Поддомены известных сайтов тоже работают: `store.steampowered.com` попадёт в каталог как `steampowered.com`. Если ввести ерунду вместо домена, терминал покажет подсказку.
+Профиль сайта (IP, регистратор, сервер, технологии) для одного домена всегда одинаковый, а результат скана случайный при каждом запуске: можно повторить `web rockstargames.com` и получить другой исход. Схема `http://` или `https://`, `www.` и путь после слэша отбрасываются автоматически. Поддомены известных сайтов тоже работают: `store.steampowered.com` попадёт в каталог как `steampowered.com`. Госсайты из зон `.gov`, `.gov.uk`, `.gov.au`, `.gov.in`, `.gov.ua`, `.gov.pl`, `.gov.br`, `.gov.cn`, `.gov.il`, `.go.jp`, `.go.kr`, `.gouv.fr`, `.gob.es`, `.bund.de`, `.admin.ch`, `.gv.at`, `.mil` и других распознаются, даже если адреса нет в списке: для них выбирается набор файлов по стране. Если ввести ерунду вместо домена, терминал покажет подсказку.
 
 Важно: команда `web` не делает никаких реальных запросов и не проверяет, существуют ли сайты. Весь вывод строится по каталогу и случайным числам. Единственное обращение в интернет - переход по ссылке на Рикролл, и только когда вы сами нажмёте на неё или введёте `get` для фильма.
 
@@ -187,7 +199,7 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - то же самое для консольной версии
 
-Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe` и `cmdWeb`. Каталог сайтов для `web` и файлы добычи лежат в `SITE_CATALOG`, `GOV_BRANDS` и `GOV_FILES` в `app.js` и в `nullpoint.py`, ссылка на Рикролл - в `RICKROLL`. Списки уязвимостей находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. В `install.sh` можно поменять `REPO` на свой репозиторий.
+Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe` и `cmdWeb`. Каталог сайтов для `web` и файлы добычи лежат в `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` и `GOV_FILES` в `app.js` и в `nullpoint.py`, ссылка на Рикролл - в `RICKROLL`. Списки уязвимостей находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. В `install.sh` можно поменять `REPO` на свой репозиторий.
 
 ### Важно
 
@@ -212,7 +224,7 @@ One set of seven fake utilities with realistic names and a target command. It wo
 - shellforge - fake exploitation framework: imitates a root session and a file download
 - blackout - fake trace cleaner: imitates log shredding and history wipe
 - opstat - fake operation summary: shows the state of the target, access and traces
-- web (aliases site, hack) - fake website hack by domain: works only with known sites from the catalog (game studios, movie studios, `.gov` sites), shows fictional DNS, whois, server and tech, randomly "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and lists the "loot" in `/root/loot`
+- web (aliases site, hack) - fake website hack by domain: works with a large catalog of known sites (game and movie studios, government sites of many countries, big services, banks, shops, social networks), shows fictional DNS, whois, server and tech, randomly "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and lists the "loot" in `/root/loot`
 - target - change the target right in the terminal, no file edits needed
 
 None of the tools touch a real system. It is a simulation for the viewer.
@@ -307,7 +319,18 @@ web https://www.irs.gov/
 web example.com
 ```
 
-The command works only with sites from the built-in catalog: popular game studios, movie studios, `.gov` sites, plus `example.com`, `example.org` and `example.net` for demos. If you type a domain that is not in the catalog, for example `dhdhhdhdhdjsow.sks.sex`, the terminal says the host was not found and "finds" nothing:
+The command works only with sites from the built-in catalog. It holds more than 300 addresses:
+
+- game studios and publishers: Rockstar Games, Valve, EA, Ubisoft, Square Enix, Capcom, SEGA, Konami, Bandai Namco, 2K, Take-Two, Larian, Nintendo, PlayStation, Xbox, Steam, Epic Games, Riot Games, Blizzard, Bethesda, CD PROJEKT RED, HoYoverse, Roblox, Wargaming, GSC Game World, Naughty Dog, Remedy, IO Interactive, Paradox and more;
+- movie studios and streaming services: Warner Bros., Universal, Sony Pictures, Disney, 20th Century Studios, Paramount, Lionsgate, MGM, A24, Miramax, StudioCanal, Pathe, Gaumont, Mosfilm, Lenfilm, Soyuzmultfilm, Studio Ghibli, TOHO, Toei, Yash Raj Films, T-Series, HBO, Hulu, Netflix, Prime Video, Pixar, DreamWorks, Crunchyroll and more;
+- government sites: FBI, CIA, NSA, NASA, the White House, war.gov, the Pentagon, IRS, DHS and other US agencies; MI5, MI6, GCHQ, the UK Ministry of Defence; BND, BKA, the Bundeswehr; DGSE and the French government; FSB, SVR, MVD, the Kremlin, the Russian government, the Central Bank, Roskomnadzor, Gosuslugi; the Chinese Ministry of National Defense and State Security; Japanese police and Ministry of Defense; NIS and Korean police; RAW, CBI, the Indian Ministry of Defence and ISRO; ABIN and the Brazilian Federal Police; SBU, GUR, the Ukrainian Ministry of Defence and National Bank; Mossad, Shin Bet and the IDF; NATO, Europol, Eurojust, INTERPOL, the UN, IAEA, OSCE, IMF, World Bank; agencies of Poland, Spain, Italy, the Netherlands, Turkey, South Africa, Singapore, Switzerland, Sweden, Norway, Finland, Austria, Mexico, Argentina, Belgium, Canada, Australia and other countries;
+- big services and companies: Google, YouTube, Apple, Microsoft, GitHub, GitLab, OpenAI, Cloudflare, Wikipedia, Yandex, VK, Telegram, WhatsApp, Discord, Reddit, X, Instagram, Facebook, TikTok, LinkedIn, Twitch, Spotify, Snapchat, Pinterest;
+- shops: Amazon, eBay, AliExpress, Ozon, Wildberries, Walmart, SHEIN, Temu, Nike, IKEA, H&M, Zara, adidas;
+- banks and crypto exchanges: Sberbank, T-Bank, VTB, Alfa-Bank, Gazprombank, Chase, Bank of America, Citibank, Wells Fargo, HSBC, Barclays, Binance, Coinbase, Kraken, Bybit, OKX, Blockchain.com, MetaMask, Trust Wallet;
+- telecom operators: MegaFon, MTS, Beeline, Rostelecom, Verizon, AT&T, Vodafone;
+- demo domains: `example.com`, `example.org`, `example.net`.
+
+If you type a domain that is not in the catalog, for example `dhdhhdhdhdjsow.sks.sex`, the terminal says the host was not found and "finds" nothing:
 
 ```
 ┌──(root㉿kali)-[~]
@@ -328,14 +351,15 @@ For a site from the catalog this happens:
    - in about 7 runs out of 10 it "finds" 1 to 3 vulnerabilities, immediately "exploits" the main one, gets "root" and collects the "loot";
    - otherwise it reports no exploitable vulnerabilities and says the target looks hardened.
 5. If the "hack" succeeds, the terminal lists files in `/root/loot`. Download a file with `get <file>` or by clicking its name in the web version. The loot depends on the site:
-   - game studios (`rockstargames.com`, `ea.com`, `ubisoft.com`, `steampowered.com`, `epicgames.com`, `playstation.com`, `xbox.com`, `nintendo.com`, `riotgames.com`, `blizzard.com`, `bethesda.net`, `cdprojektred.com`, `minecraft.net`): game installers like `GTA6_PC_Setup.exe`. In fact it is an empty file of 0 bytes;
-   - movie studios and streaming services (`warnerbros.com`, `universalpictures.com`, `sonypictures.com`, `disney.com`, `netflix.com`, `primevideo.com`, `paramountpictures.com`, `lionsgate.com`, `mgm.com`, `pixar.com`, `dreamworks.com`): "movies" like `Dune_Part_Three_2026_1080p.mp4`. Downloading one opens a Rickroll;
-   - `.gov` sites (`whitehouse.gov`, `fbi.gov`, `cia.gov`, `nasa.gov`, `irs.gov`, `dhs.gov`, any other `.gov`): "government" files like `area51_inventory_2026.pdf` or `ufo_files_release_2026.zip`. They are small text files with a TOP SECRET header and fictional content;
+   - game studios: game installers like `GTA6_PC_Setup.exe`, `Half_Life_3_Setup.exe`, `Baldurs_Gate_4_Setup.exe` or `S_T_A_L_K_E_R_3_Setup.exe`. In fact it is an empty file of 0 bytes;
+   - movie studios and streaming services: "movies" and series like `Dune_Part_Three_2026_1080p.mp4`, `The_Backrooms_2026_1080p.mp4`, `Spirited_Away_4K_Remaster.mp4` or `House_of_the_Dragon_Season_3_4K.mp4`. Downloading one opens a Rickroll;
+   - government sites: "government" files, and the set depends on the country. USA: `area51_inventory_2026.pdf`, `ufo_files_release_2026.zip`, `centcom_strike_log_2026.csv`; UK: `mi6_agent_roster.csv`, `gchq_signal_intercepts_2026.log`, `downing_street_visitor_logs.csv`; Germany: `bnd_agent_database.sql`, `bundestag_visitor_logs.csv`; France: `dgse_agent_roster.csv`, `diplomatic_cables_2026.zip`; Russia: `kremlin_visitor_logs.csv`, `fsb_agent_roster.csv`, `gosuslugi_user_dump.sql.gz`; China: `pla_officer_database.sql`, `mps_hukou_export.sql.gz`; Japan: `psia_agent_roster.csv`, `jma_tsunami_model_2026.zip`; Korea: `nis_agent_roster.csv`, `blue_house_visitor_logs.csv`; India: `raw_agent_roster.csv`, `aadhaar_export.sql.gz`; Brazil: `pf_investigations_2026.sql`, `abin_agent_roster.csv`; Ukraine: `sbu_agent_roster.csv`, `gur_operations_2026.pdf`; Israel: `mossad_agent_roster.csv`, `shin_bet_watchlist_2026.csv`; NATO, EU, UN and other international bodies: `nato_defcon_playbook_2027.pdf`, `europol_operations_2026.sql`, `un_peacekeeping_roster.csv`; other countries: `defence_deployment_plan_2027.pdf`, `intelligence_agent_roster.csv`, `national_id_export.sql.gz`. They are small text files with a TOP SECRET header and fictional content;
+   - big services, shops, banks and telecom operators: themed files like `gmail_user_export.sql.gz`, `repositories_backup.tar.zst`, `users_database.sql.gz`, `orders_database.sql.gz`, `clients_database.sql.gz`, `card_pan_dump.txt`, `subscriber_database.sql.gz` and `call_detail_records_2026.tar.gz`. These are empty files;
    - `example.com`, `example.org`, `example.net`: site dumps, also empty files.
 
 In the web version the browser saves downloaded files. In the console version `get` writes them to `~/nullpoint-loot/`. For movies the console prints a Rickroll link.
 
-The site profile (IP, registrar, server, tech) is always the same for one domain, but the scan result is random on every run: run `web rockstargames.com` again and you may get another outcome. The `http://` or `https://` scheme, `www.` and the path after a slash are stripped automatically. Subdomains of known sites work too: `store.steampowered.com` is matched as `steampowered.com`. Bad input prints a usage hint.
+The site profile (IP, registrar, server, tech) is always the same for one domain, but the scan result is random on every run: run `web rockstargames.com` again and you may get another outcome. The `http://` or `https://` scheme, `www.` and the path after a slash are stripped automatically. Subdomains of known sites work too: `store.steampowered.com` is matched as `steampowered.com`. Government sites in the zones `.gov`, `.gov.uk`, `.gov.au`, `.gov.in`, `.gov.ua`, `.gov.pl`, `.gov.br`, `.gov.cn`, `.gov.il`, `.go.jp`, `.go.kr`, `.gouv.fr`, `.gob.es`, `.bund.de`, `.admin.ch`, `.gv.at`, `.mil` and others are recognized even if the address is not in the list: they get the file set for their country. Bad input prints a usage hint.
 
 Important: the `web` command makes no real requests and does not check whether sites exist. All output comes from the catalog and random numbers. The only internet link is the Rickroll, and it opens only when you click it or run `get` for a movie.
 
@@ -379,7 +403,7 @@ At the top of `nullpoint.py`:
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - the same for the console version
 
-The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe` and `cmdWeb`. The site catalog for `web` and the loot files are `SITE_CATALOG`, `GOV_BRANDS` and `GOV_FILES` in `app.js` and `nullpoint.py`, and the Rickroll link is `RICKROLL`. The vulnerability lists are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. In `install.sh` you can change `REPO` to your own repository.
+The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe` and `cmdWeb`. The site catalog for `web` and the loot files are `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` and `GOV_FILES` in `app.js` and `nullpoint.py`, and the Rickroll link is `RICKROLL`. The vulnerability lists are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. In `install.sh` you can change `REPO` to your own repository.
 
 ### Important
 
