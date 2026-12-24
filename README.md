@@ -213,8 +213,8 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 Запуск:
 
 1. Создайте бота у `@BotFather` и скопируйте токен.
-2. Сохраните токен: `nullpoint bot token 123456789:AA...` (консоль) или `bot token 123456789:AA...` (веб-терминал, токен останется в этом браузере). Токен хранится в `~/.nullpoint/bot.json` с правами 600 и нигде не печатается полностью.
-3. Запустите: в меню `nullpoint` выберите `3` (Telegram bot), или выполните `nullpoint bot run`, или `python3 bot.py`. Веб-версия бота не крутит: страница только сохраняет токен, а запускать бота нужно в консоли.
+2. Сохраните токен: `nullpoint bot token 123456789:AA...` из строки Termux, или `bot token 123456789:AA...` в консоли `nullpoint` или в веб-терминале (веб-терминал хранит токен только в этом браузере). В меню `nullpoint` пункт `3` сам попросит вставить токен. Команда из строки Termux должна начинаться с `nullpoint`: просто `bot token ...` оболочка не найдёт. Токен хранится в `~/.nullpoint/bot.json` с правами 600 и нигде не печатается полностью.
+3. Запустите: `nullpoint bot run` или `python3 bot.py`, или выберите `3` в меню `nullpoint` (после сохранения токена бот стартует сразу). Веб-версия бота не крутит: страница только сохраняет токен, а запускать бота нужно в консоли.
 
 Что умеет бот:
 
@@ -514,8 +514,8 @@ Important: the `web` command makes no real requests and does not check whether s
 Start:
 
 1. Create a bot with `@BotFather` and copy the token.
-2. Save the token: `nullpoint bot token 123456789:AA...` (console) or `bot token 123456789:AA...` (web terminal, the token stays in this browser). The token is stored in `~/.nullpoint/bot.json` with mode 600 and is never printed in full.
-3. Start it: pick `3` (Telegram bot) in the `nullpoint` menu, or run `nullpoint bot run`, or `python3 bot.py`. The web page does not keep the bot running: it only saves the token, and the bot must be started in the console.
+2. Save the token: `nullpoint bot token 123456789:AA...` from the Termux shell, or `bot token 123456789:AA...` in the `nullpoint` console or in the web terminal (the web terminal keeps the token in this browser only). Option `3` in the `nullpoint` menu asks for the token itself. A command typed in the Termux shell must start with `nullpoint`: a bare `bot token ...` is not found by the shell. The token is stored in `~/.nullpoint/bot.json` with mode 600 and is never printed in full.
+3. Start it: run `nullpoint bot run` or `python3 bot.py`, or pick `3` in the `nullpoint` menu (after saving the token the bot starts at once). The web page does not keep the bot running: it only saves the token, and the bot must be started in the console.
 
 What the bot does:
 

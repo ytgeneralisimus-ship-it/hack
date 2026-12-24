@@ -5083,6 +5083,34 @@ def bot_help():
     print(dim('the bot talks to api.telegram.org only while it is running'))
 
 
+def save_bot_token(arg):
+    parts = arg.split()
+    tok = parts[0].strip('<>') if parts else ''
+    if not tok:
+        print(yellow('[!]') + ' usage: bot token <TOKEN>')
+        return None
+    if not BOT_TOKEN_RE.match(tok):
+        print(red('[!]') + ' invalid bot token format, expected 123456789:AA...')
+        return None
+    try:
+        os.makedirs(BOT_DIR, exist_ok=True)
+        try:
+            os.chmod(BOT_DIR, 0o700)
+        except Exception:
+            pass
+        with open(BOT_CFG, 'w', encoding='utf-8') as fh:
+            json.dump({'token': tok}, fh)
+        try:
+            os.chmod(BOT_CFG, 0o600)
+        except Exception:
+            pass
+    except Exception as exc:
+        print(red('[!]') + f' cannot save token: {exc}')
+        return None
+    print(green('[+]') + f' bot token saved to ~/.nullpoint/bot.json (bot id {tok.split(":")[0]}, {bot_mask(tok)})')
+    return tok
+
+
 def cmd_bot(rest):
     parts = rest.split(None, 1)
     sub = parts[0].lower() if parts else ''
@@ -5091,30 +5119,8 @@ def cmd_bot(rest):
         bot_help()
         return
     if sub == 'token':
-        if not arg:
-            print(yellow('[!]') + ' usage: bot token <TOKEN>')
-            return
-        tok = arg.split()[0]
-        if not BOT_TOKEN_RE.match(tok):
-            print(red('[!]') + ' invalid bot token format, expected 123456789:AA...')
-            return
-        try:
-            os.makedirs(BOT_DIR, exist_ok=True)
-            try:
-                os.chmod(BOT_DIR, 0o700)
-            except Exception:
-                pass
-            with open(BOT_CFG, 'w', encoding='utf-8') as fh:
-                json.dump({'token': tok}, fh)
-            try:
-                os.chmod(BOT_CFG, 0o600)
-            except Exception:
-                pass
-        except Exception as exc:
-            print(red('[!]') + f' cannot save token: {exc}')
-            return
-        print(green('[+]') + f' bot token saved to ~/.nullpoint/bot.json (bot id {tok.split(":")[0]}, {bot_mask(tok)})')
-        print(dim('start it with: bot run'))
+        if save_bot_token(arg):
+            print(dim('start it with: nullpoint bot run   (console: bot run)'))
         return
     if sub == 'status':
         tok = load_bot_token()
@@ -5139,7 +5145,8 @@ def cmd_bot(rest):
         tok = load_bot_token()
         if not tok:
             print(yellow('[!]') + ' no bot token saved')
-            print(dim('run: bot token <TOKEN>'))
+            print(dim('save it: nullpoint bot token <TOKEN>   (console: bot token <TOKEN>)'))
+            print(dim('or run nullpoint, pick 3 and paste the token there'))
             return
         here = os.path.dirname(os.path.abspath(__file__))
         bot_path = os.path.join(here, 'bot.py')
@@ -5833,6 +5840,22 @@ def serve_web():
     print(green('[+]') + ' web server stopped')
 
 
+def menu_bot():
+    tok = load_bot_token()
+    if not tok:
+        print(dim('paste the bot token from @BotFather, or press Enter to go back'))
+        try:
+            raw = input(cyan('bot token> ')).strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if not raw:
+            return
+        if not save_bot_token(raw):
+            return
+    cmd_bot('run')
+
+
 def launcher():
     boot_splash()
     while True:
@@ -5856,7 +5879,7 @@ def launcher():
             main_loop()
             print(dim('back to launcher'))
         elif ans in ('3', 'bot', 'b'):
-            cmd_bot('run')
+            menu_bot()
         elif ans in ('4', 'help', 'h', '?'):
             print_help()
         elif ans in ('0', 'q', 'exit', 'quit'):
@@ -5921,7 +5944,7 @@ def main():
         print('tools: nmap, sqlmap, hydra, msfconsole, ssh, whois, dig, nslookup, curl, ping, traceroute, nc, whatweb, arp, ip, route, ss, cat, tail, history')
         return
     if '--version' in args:
-        print('nullpoint 1.4')
+        print('nullpoint 1.5')
         return
     if '--console' in args:
         main_loop()
