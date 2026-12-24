@@ -13,6 +13,99 @@ const LOCAL_IP = '10.10.14.5';
 const LOOT_MIB = 1228.8;
 const RICKROLL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
 
+const TUN_IP = '10.8.0.14';
+const WG_IP = '10.66.0.14';
+const PROXY_CHAIN = [
+  { ip: '185.244.25.61', cc: 'NL', city: 'Amsterdam', asn: 'AS9009 M247 Europe', rdns: 'edge-ams1.m247.net', ms: 12 },
+  { ip: '91.132.137.42', cc: 'DE', city: 'Frankfurt', asn: 'AS24940 Hetzner Online', rdns: 'static.42.137.132.91.clients.your-server.de', ms: 14 },
+  { ip: '138.199.21.17', cc: 'FR', city: 'Paris', asn: 'AS16276 OVH SAS', rdns: 'vps-21-17.ovh.net', ms: 21 },
+  { ip: '194.26.135.88', cc: 'SE', city: 'Stockholm', asn: 'AS51396 Pfcloud UG', rdns: 'host-88-135-26-194.pfcloud.net', ms: 27 },
+];
+const MAC_VENDORS = [
+  ['00:0C:29', 'VMware, Inc.'],
+  ['00:50:56', 'VMware, Inc.'],
+  ['00:1A:A1', 'Cisco Systems, Inc'],
+  ['00:0C:41', 'Cisco-Linksys, LLC'],
+  ['3C:97:0E', 'Intel Corporate'],
+  ['A4:BB:6D', 'Intel Corporate'],
+  ['00:14:22', 'Dell Inc.'],
+  ['00:1F:29', 'Hewlett Packard'],
+];
+const APT_PKGS = {
+  'nmap': ['7.95+dfsg-1', '1,902 kB', 'nmap'],
+  'hydra': ['9.5-2', '142 kB', 'hydra'],
+  'sqlmap': ['1.9.2-1', '9,842 kB', 'sqlmap'],
+  'metasploit-framework': ['6.4.57-0kali1', '412 MB', 'metasploit-framework'],
+  'proxychains4': ['4.17-1', '38 kB', 'proxychains4'],
+  'tor': ['0.4.8.13-1', '3,214 kB', 'tor'],
+  'gobuster': ['3.6-0kali1', '4,728 kB', 'gobuster'],
+  'nikto': ['2.5.0-0kali1', '428 kB', 'nikto'],
+  'ffuf': ['2.1.0-0kali2', '3,816 kB', 'ffuf'],
+  'whatweb': ['0.5.5-0kali1', '1,984 kB', 'whatweb'],
+  'john': ['1.9.0+jumbo-1', '18.4 MB', 'john'],
+  'hashcat': ['6.2.6-1', '24.8 MB', 'hashcat'],
+  'masscan': ['1.3.2-1', '512 kB', 'masscan'],
+  'tcpdump': ['4.99.4-3', '486 kB', 'tcpdump'],
+  'traceroute': ['2.1.1-1', '64 kB', 'traceroute'],
+  'netcat-traditional': ['1.10-48', '74 kB', 'netcat-traditional'],
+  'dnsutils': ['9.18.28-1', '362 kB', 'dnsutils'],
+  'nuclei': ['3.3.5-0kali1', '21.4 MB', 'nuclei'],
+  'exploitdb': ['2026122400', '42.1 MB', 'exploitdb'],
+  'seclists': ['2026.3-0kali1', '88.4 MB', 'seclists'],
+  'wireshark-common': ['4.2.2-1', '486 kB', 'wireshark-common'],
+  'curl': ['8.5.0-2', '448 kB', 'curl'],
+  'git': ['2.43.0-1', '8,420 kB', 'git'],
+  'python3-pip': ['24.0+dfsg-1', '1,486 kB', 'python3-pip'],
+};
+const APT_DEFAULT = ['nmap', 'hydra', 'sqlmap', 'metasploit-framework', 'proxychains4', 'tor', 'gobuster', 'ffuf', 'whatweb', 'nikto', 'john', 'hashcat'];
+const KNOWN_CMDS = new Set(['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'demo', 'wipe', 'target', 'status', 'opstat', 'install', 'apt', 'deps', 'pkg']);
+
+function hex2(n) {
+  return Number(n).toString(16).toUpperCase().padStart(2, '0');
+}
+
+function pickRng(rng, arr) {
+  return arr[Math.floor(rng() * arr.length)];
+}
+
+function intRng(rng, a, b) {
+  return a + Math.floor(rng() * (b - a + 1));
+}
+
+function randMac(rng) {
+  const v = pickRng(rng, MAC_VENDORS);
+  return `${v[0]}:${hex2(Math.floor(rng() * 256))}:${hex2(Math.floor(rng() * 256))}:${hex2(Math.floor(rng() * 256))} (${v[1]})`;
+}
+
+function dayKey(d = new Date()) {
+  return `${d.getFullYear()}${pad2(d.getMonth() + 1)}${pad2(d.getDate())}`;
+}
+
+function nowTimeMs(d = new Date()) {
+  return `${pad2(d.getHours())}:${pad2(d.getMinutes())}:${pad2(d.getSeconds())}.${String(d.getMilliseconds()).padStart(3, '0')}`;
+}
+
+const B64_CHARS = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/';
+const BCRYPT_CHARS = './ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789';
+
+function randChars(rng, chars, n) {
+  let out = '';
+  for (let i = 0; i < n; i++) out += chars[Math.floor(rng() * chars.length)];
+  return out;
+}
+
+function bcryptHash(rng) {
+  return `$2y$10$${randChars(rng, BCRYPT_CHARS, 53)}`;
+}
+
+function argonHash(rng) {
+  return `$argon2id$v=19$m=65536,t=3,p=4$${randChars(rng, B64_CHARS, 22)}$${randChars(rng, B64_CHARS, 43)}`;
+}
+
+function tsLog(level, text) {
+  return `[${nowTimeMs()}] ${level} ${text}`;
+}
+
 const ALIASES = {
   'rockstar.com': 'rockstargames.com',
   'steamcommunity.com': 'steampowered.com',
@@ -2034,6 +2127,9 @@ const state = {
   wiped: false,
   target: { ip: DEFAULT_TARGET_IP, host: DEFAULT_TARGET_HOST },
   loot: null,
+  nodes: [],
+  cpu: 23,
+  ram: 1.8,
 };
 
 const kbd = document.getElementById('kbd');
@@ -2242,19 +2338,39 @@ function abortRun() {
   showPrompt();
 }
 
-async function typeAt(ctx, promptHtml, cmd) {
+async function typeAt(ctx, promptHtml, cmd, human = true) {
   const row = line(promptHtml + '<span class="t"></span><span class="cursor"></span>');
   const tEl = row.querySelector('.t');
   const cur = row.querySelector('.cursor');
-  for (let i = 0; i < cmd.length; i++) {
-    tEl.textContent += cmd[i];
-    if (i % 2 === 0) click(0.035, 1.05);
-    await ctx.wait(8 + Math.random() * 20 + (cmd[i] === ' ' ? 16 : 0));
+  const typeChars = async (text) => {
+    for (let i = 0; i < text.length; i++) {
+      tEl.textContent += text[i];
+      if (text[i] !== ' ') click(0.03, 0.9 + Math.random() * 0.3);
+      await ctx.wait(16 + Math.random() * 52 + (text[i] === ' ' ? 30 : 0));
+      if (Math.random() < 0.035) await ctx.wait(160 + Math.random() * 240);
+      scrollBottom();
+    }
+  };
+  const sp = cmd.indexOf(' ');
+  const word = sp === -1 ? cmd : cmd.slice(0, sp);
+  if (human && word.length >= 4 && Math.random() < 0.42) {
+    const typo = word.slice(0, 2) + word[3] + word[2] + word.slice(4);
+    await typeChars(typo);
+    await ctx.wait(240 + Math.random() * 320);
+    for (let i = 0; i < word.length - 2; i++) {
+      tEl.textContent = tEl.textContent.slice(0, -1);
+      click(0.05, 1.15);
+      await ctx.wait(55 + Math.random() * 65);
+    }
+    await ctx.wait(120 + Math.random() * 160);
+    await typeChars(cmd.slice(2));
+  } else {
+    await typeChars(cmd);
   }
   cur.remove();
   click(0.06, 0.8);
   scrollBottom();
-  await ctx.wait(140 + Math.random() * 110);
+  await ctx.wait(160 + Math.random() * 160);
 }
 
 async function typeCommand(ctx, cmd) {
@@ -2270,8 +2386,6 @@ function updateInput() {
 function submitInput() {
   const raw = state.buffer;
   const cmd = raw.trim();
-  line(KALI.first);
-  line(KALI.sign + esc(raw));
   state.buffer = '';
   typedEl.textContent = '';
   hidePrompt();
@@ -2280,6 +2394,27 @@ function submitInput() {
     return;
   }
   state.history.push(cmd);
+  const first = cmd.split(/\s+/)[0];
+  if (KNOWN_CMDS.has(first) && raw.length >= 4 && Math.random() < 0.5) {
+    state.busy = true;
+    const token = ++state.token;
+    const ctx = makeCtx(token);
+    (async () => {
+      try {
+        line(KALI.first);
+        await typeAt(ctx, KALI.sign, raw, true);
+      } catch (e) {
+        if (!(e instanceof AbortError)) console.error(e);
+        return;
+      }
+      if (token !== state.token) return;
+      state.busy = false;
+      runCommand(cmd);
+    })();
+    return;
+  }
+  line(KALI.first);
+  line(KALI.sign + esc(raw));
   runCommand(cmd);
 }
 
@@ -2386,17 +2521,23 @@ function runCommand(cmd) {
     return;
   }
 
+  if (first === 'install' || first === 'apt' || first === 'apt-get' || first === 'deps' || first === 'pkg') {
+    startRun((ctx) => cmdInstall(ctx, rest.replace(/^(install|add)\s+/i, '')));
+    return;
+  }
+
   line(`zsh: command not found: ${esc(first)}`);
   showPrompt();
 }
 
 function printHelp() {
   line('<d>nullpoint toolkit - operator shortcuts</d>');
-  line('  <c>recon</c>              network scan of the target         <d>(ghostrecon)</d>');
-  line('  <c>breach</c>             exploit chain                      <d>(sqlhammer -&gt; keyhydra -&gt; shellforge)</d>');
-  line('  <c>web</c> &lt;domain&gt;      fake hack a known site, random result <d>(aliases: site, hack)</d>');
+  line('  <c>recon</c>              nmap scan with proxy chain and route     <d>(ghostrecon)</d>');
+  line('  <c>breach</c>             sqlmap -&gt; hydra -&gt; msfconsole chain');
+  line('  <c>web</c> &lt;domain&gt;      fake hack a known site, same day - same result <d>(site, hack)</d>');
   line('  <c>loot</c>               list files from the last website hack');
   line('  <c>get</c> &lt;file&gt;        download a loot file <d>(empty exe, video, gov docs)</d>');
+  line('  <c>install</c> [pkg...]  fake apt-get install of real tools <d>(apt, deps)</d>');
   line('  <c>wipe</c>               erase logs and history             <d>(blackout)</d>');
   line('  <c>demo</c>               full operation: recon + breach + wipe');
   line('  <c>target</c> [ip] [host] show or change the target');
@@ -2447,6 +2588,14 @@ function printIp() {
   line('    link/ether 08:00:27:4b:d6:1f brd ff:ff:ff:ff:ff:ff');
   line(`    inet ${LOCAL_IP}/24 brd 10.10.14.255 scope global dynamic noprefixroute eth0`);
   line('       valid_lft 84523sec preferred_lft 84523sec');
+  line('3: tun0: &lt;POINTOPOINT,MULTICAST,NOARP,UP,LOWER_UP&gt; mtu 1500 qdisc fq_codel state UNKNOWN group default qlen 500');
+  line('    link/none');
+  line(`    inet ${TUN_IP}/24 scope global tun0`);
+  line('       valid_lft forever preferred_lft forever');
+  line('4: wg0: &lt;POINTOPOINT,NOARP,UP,LOWER_UP&gt; mtu 1420 qdisc noqueue state UNKNOWN group default qlen 1000');
+  line('    link/none');
+  line(`    inet ${WG_IP}/32 scope global wg0`);
+  line('       valid_lft forever preferred_lft forever');
 }
 
 function printHistory() {
@@ -2477,6 +2626,7 @@ function printTarget(rest) {
   state.pwned = false;
   state.wiped = false;
   line(`<g>[+]</g> target updated: ${ip}  (${host})`);
+  refreshStatus();
 }
 
 async function boot() {
@@ -2542,60 +2692,231 @@ async function printBanner(ctx, text = 'ACCESS GRANTED') {
 }
 
 async function cmdRecon(ctx) {
-  line(`Starting GhostRecon 2.4.1 ( https://nullpoint.sh/ghostrecon ) at ${nowDate()} ${tzName()}`);
-  await ctx.wait(430);
-  line(`Scan report for ${state.target.ip} (${state.target.host})`);
-  line('Host is up (0.011s latency).');
-  await ctx.wait(90);
-  line('Not shown: 65530 filtered tcp ports (no-response)');
+  const ip = state.target.ip;
+  const host = state.target.host;
+  const rng = mulberry32(hashStr('recon:' + ip + ':' + dayKey()));
+  const lat = (0.028 + rng() * 0.05).toFixed(3);
+  const mac = randMac(rng);
+  const scanSecs = (31 + rng() * 19).toFixed(2);
+  line('<d>[proxychains] config file found: /etc/proxychains4.conf</d>');
+  await ctx.wait(140 + Math.random() * 160);
+  line('<d>[proxychains] preloading /usr/lib/x86_64-linux-gnu/libproxychains.so.4</d>');
+  line('<d>[proxychains] DLL init: proxychains-ng 4.17</d>');
+  await ctx.wait(240 + Math.random() * 260);
+  line(`<d>[proxychains] Strict chain  ...  127.0.0.1:9050  ...  ${PROXY_CHAIN[0].ip}:443  ...  OK</d>`);
+  await ctx.wait(480 + Math.random() * 520);
+  line(`<b>[*]</b> egress: tun0 ${TUN_IP}/24  wg0 ${WG_IP}/32  eth0 ${LOCAL_IP}/24`);
+  await ctx.wait(160 + Math.random() * 140);
+  line(`<b>[*]</b> route: ${TUN_IP} -&gt; ${PROXY_CHAIN.map((h) => `${h.ip} (${h.cc})`).join(' -&gt; ')} -&gt; ${esc(ip)}`);
+  await ctx.wait(620 + Math.random() * 700);
+  await typeCommand(ctx, `proxychains4 -q nmap -sS -sV -O -p- --min-rate 1500 ${ip}`);
+  await ctx.wait(380 + Math.random() * 420);
+  line(`Starting Nmap 7.95 ( https://nmap.org ) at ${nowDate()} ${tzName()}`);
+  await ctx.wait(500 + Math.random() * 600);
+  line('<b>[ * ]</b> 8.31% done; ETC: ' + nowTime() + ' (0:00:24 remaining)');
+  await ctx.wait(700 + Math.random() * 900);
+  line(`<y>[!]</y> connection to ${esc(ip)}:25 timed out, retrying in 2s ...`);
+  await ctx.wait(1650 + Math.random() * 900);
+  line('<b>[ * ]</b> 47.62% done; ETC: ' + nowTime() + ' (0:00:13 remaining)');
+  await ctx.wait(620 + Math.random() * 800);
+  line(`<y>[!]</y> Warning: rate limit detected on ${esc(ip)}:443, throttling to 750 pkt/s`);
+  await ctx.wait(540 + Math.random() * 620);
+  line('<b>[ * ]</b> 96.15% done; ETC: 0:00:02 (0:00:01 remaining)');
+  await ctx.wait(780 + Math.random() * 900);
+  line('Completed SYN Stealth Scan at ' + nowTime() + ', ' + scanSecs + 's elapsed (65535 total ports)');
+  await ctx.wait(240 + Math.random() * 320);
+  line('Initiating Service scan at ' + nowTime());
+  await ctx.wait(900 + Math.random() * 800);
+  blank();
+  line('Nmap scan report for ' + esc(host) + ' (' + esc(ip) + ')');
+  line(`Host is up (${lat}s latency).`);
+  await ctx.wait(180 + Math.random() * 220);
+  line('Not shown: 65528 filtered tcp ports (no-response)');
   line('<w>PORT      STATE SERVICE     VERSION</w>');
   const ports = [
     ['22/tcp', 'open', 'ssh', 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6 (Ubuntu Linux; protocol 2.0)'],
     ['25/tcp', 'open', 'smtp', 'Postfix smtpd'],
-    ['80/tcp', 'open', 'http', 'Apache httpd 2.4.52 ((Ubuntu))'],
-    ['443/tcp', 'open', 'ssl/http', 'Apache httpd 2.4.52 ((Ubuntu))'],
+    ['80/tcp', 'open', 'http', 'nginx 1.18.0 (Ubuntu)'],
+    ['443/tcp', 'open', 'ssl/http', 'nginx 1.18.0 (Ubuntu)'],
     ['3306/tcp', 'open', 'mysql', 'MySQL 8.0.35'],
     ['8080/tcp', 'open', 'http-proxy', 'Squid 5.7'],
   ];
   for (const p of ports) {
     line(`${pad(p[0], 10)}${pad(p[1], 6)}${pad(p[2], 12)}${p[3]}`);
     click(0.03, 0.9);
-    await ctx.wait(150 + Math.random() * 190);
+    await ctx.wait(180 + Math.random() * 420);
+    if (p[0] === '443/tcp') {
+      await ctx.wait(420 + Math.random() * 600);
+      line(`<y>[!]</y> Warning: ${esc(ip)}:443 returned incomplete header, retrying in 2s`);
+      await ctx.wait(1300 + Math.random() * 700);
+    }
   }
-  line('MAC Address: 00:0C:29:7F:A3:1C (VMware)');
-  await ctx.wait(140);
+  await ctx.wait(360 + Math.random() * 480);
+  line(`MAC Address: ${mac}`);
+  await ctx.wait(220 + Math.random() * 260);
   line('Device type: general purpose');
-  line('Running: Linux 5.X');
-  line('OS CPE: cpe:/o:linux:linux_kernel:5');
-  line('OS details: Linux 5.4 - 5.15');
-  line('Network Distance: 1 hop');
+  line('Running: Linux 4.X|5.X');
+  line('OS CPE: cpe:/o:linux:linux_kernel:4 cpe:/o:linux:linux_kernel:5');
+  await ctx.wait(160 + Math.random() * 220);
+  line('OS details: Linux 4.15 - 5.15');
+  line('Network Distance: 5 hops');
   line('Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel');
+  await ctx.wait(420 + Math.random() * 480);
+  line('<y>[!]</y> OSScan results may be unreliable because we could not find at least 1 open and 1 closed port');
+  await ctx.wait(320 + Math.random() * 300);
+  line('Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .');
   blank();
-  await ctx.wait(260);
-  line(`GhostRecon done: 1 IP address (1 host up) scanned in ${(13.4 + Math.random() * 2.2).toFixed(2)} seconds`);
-  await ctx.wait(300);
+  await ctx.wait(520 + Math.random() * 700);
+  line(`<w>traceroute to ${esc(ip)} (${esc(ip)}), 30 hops max, 60 byte packets</w>`);
+  const hops = [
+    ` 1  _gateway (10.8.0.1)  0.842 ms  0.791 ms  0.770 ms`,
+    ` 2  edge-ams1.m247.net (185.244.25.1) [Amsterdam, NL - AS9009 M247]  12.41 ms  12.38 ms  12.44 ms`,
+    ` 3  ${PROXY_CHAIN[1].rdns} (${PROXY_CHAIN[1].ip}) [${PROXY_CHAIN[1].city}, ${PROXY_CHAIN[1].cc} - ${PROXY_CHAIN[1].asn}]  18.27 ms  18.31 ms  18.22 ms`,
+    ` 4  ${PROXY_CHAIN[2].rdns} (${PROXY_CHAIN[2].ip}) [${PROXY_CHAIN[2].city}, ${PROXY_CHAIN[2].cc} - ${PROXY_CHAIN[2].asn}]  24.86 ms  24.71 ms  24.90 ms`,
+    ` 5  ${PROXY_CHAIN[3].rdns} (${PROXY_CHAIN[3].ip}) [${PROXY_CHAIN[3].city}, ${PROXY_CHAIN[3].cc} - ${PROXY_CHAIN[3].asn}]  27.42 ms  27.38 ms  27.51 ms`,
+    ' 6  * * *',
+    ` 7  ${esc(host)} (${esc(ip)})  41.22 ms  41.08 ms  40.97 ms`,
+  ];
+  for (const h of hops) {
+    line('<d>' + esc(h) + '</d>');
+    await ctx.wait(130 + Math.random() * 320);
+  }
+  await ctx.wait(480 + Math.random() * 620);
+  line(`Nmap done: 1 IP address (1 host up) scanned in ${scanSecs} seconds`);
+  addNode(host, ip, '22 80 443 3306', 'target');
+  blank();
+  await ctx.wait(380 + Math.random() * 300);
+}
+
+async function cmdInstall(ctx, raw) {
+  const wanted = raw.split(/\s+/).map((s) => s.trim().toLowerCase()).filter((s) => s && !s.startsWith('-'));
+  const pkgs = [];
+  const missing = [];
+  const list = wanted.length ? wanted : APT_DEFAULT;
+  for (const name of list) {
+    const clean = name.replace(/^apt(-get)?$/, '');
+    if (!clean) continue;
+    if (APT_PKGS[clean]) {
+      if (!pkgs.includes(clean)) pkgs.push(clean);
+    } else {
+      missing.push(clean);
+    }
+  }
+  await typeCommand(ctx, `sudo apt-get install -y ${list.join(' ')}`);
+  line('Reading package lists... Done');
+  await ctx.wait(220 + Math.random() * 260);
+  line('Building dependency tree... Done');
+  line('Reading state information... Done');
+  await ctx.wait(180 + Math.random() * 220);
+  if (missing.length) {
+    for (const name of missing) {
+      line(`<r>E: Unable to locate package ${esc(name)}</r>`);
+      await ctx.wait(120 + Math.random() * 120);
+    }
+    if (!pkgs.length) return;
+  }
+  line(`The following NEW packages will be installed:`);
+  line('  ' + pkgs.join(' '));
+  const totalKb = pkgs.reduce((sum, p) => sum + (parseFloat(APT_PKGS[p][1].replace(/,/g, '')) * (APT_PKGS[p][1].includes(' MB') ? 1024 : 1)), 0);
+  const totalStr = totalKb > 1024 ? `${(totalKb / 1024).toFixed(1)} MB` : `${Math.round(totalKb)} kB`;
+  line(`0 upgraded, ${pkgs.length} newly installed, 0 to remove and 412 not upgraded.`);
+  line(`Need to get ${totalStr} of archives.`);
+  line(`After this operation, ${(totalKb / 1024 * 3.1).toFixed(0)} MB of additional disk space will be used.`);
+  await ctx.wait(420 + Math.random() * 420);
+  let n = 0;
+  for (const p of pkgs) {
+    n += 1;
+    const [ver, size] = APT_PKGS[p];
+    line(`Get:${n} http://kali.download/kali kali-rolling/main amd64 ${esc(p)} amd64 ${esc(ver)} [${esc(size)}]`);
+    await ctx.wait(140 + Math.random() * 300);
+    if (p === 'metasploit-framework') {
+      line(`<y>[!]</y> Warning: ${esc(p)} is large, download may stall at 98%`);
+      await ctx.wait(520 + Math.random() * 400);
+    }
+  }
+  line(`Fetched ${totalStr} in ${Math.max(4, Math.round(pkgs.length * 1.7))}s (${(totalKb / 1024 / Math.max(4, pkgs.length * 1.7)).toFixed(1)} MB/s)`);
+  await ctx.wait(360 + Math.random() * 320);
+  line('Reading changelogs... Done');
+  line('(Reading database ... 393412 files and directories currently installed.)');
+  await ctx.wait(360 + Math.random() * 380);
+  for (const p of pkgs) {
+    const ver = APT_PKGS[p][0];
+    line(`Selecting previously unselected package ${esc(p)}.`);
+    await ctx.wait(90 + Math.random() * 120);
+    line(`Preparing to unpack .../${esc(p)}_${esc(ver)}_amd64.deb ...`);
+    await ctx.wait(90 + Math.random() * 140);
+    line(`Unpacking ${esc(p)} (${esc(ver)}) ...`);
+    await ctx.wait(180 + Math.random() * 260);
+    line(`Setting up ${esc(p)} (${esc(ver)}) ...`);
+    await ctx.wait(160 + Math.random() * 260);
+    if (p === 'nmap') {
+      line('<d>update-alternatives: using /usr/bin/ncat to provide /usr/bin/nc (nc) in auto mode</d>');
+    }
+    if (p === 'metasploit-framework') {
+      line('<d>update-alternatives: using /usr/bin/msfconsole to provide /usr/bin/msfconsole (msfconsole) in auto mode</d>');
+    }
+  }
+  line('Processing triggers for man-db (2.12.0-1) ...');
+  await ctx.wait(260 + Math.random() * 280);
+  line('Processing triggers for kali-menu (2026.3.1) ...');
+  await ctx.wait(220 + Math.random() * 240);
+  line(`<g>[+]</g> installed: ${pkgs.join(', ')}`);
+  line('<d>note: this is a simulation, no packages were installed</d>');
+  blank();
 }
 
 async function cmdBreach(ctx) {
-  await typeCommand(ctx, `sqlhammer -u "http://${state.target.ip}/login.php" --data "user=admin&pass=test" --dbs`);
+  const ip = state.target.ip;
+  const host = state.target.host;
+  const rng = mulberry32(hashStr('breach:' + ip + ':' + dayKey()));
+  const b1 = bcryptHash(rng);
+  const b2 = bcryptHash(rng);
+  const a1 = argonHash(rng);
+  const sessionTok = randChars(rng, '0123456789abcdef', 64);
+  const sessionTok2 = randChars(rng, '0123456789abcdef', 64);
+  const sessPort = intRng(rng, 48000, 58000);
+  const tzMin = -new Date().getTimezoneOffset();
+  const tzSign = tzMin >= 0 ? '+' : '-';
+  const tzStr = `${tzSign}${pad2(Math.floor(Math.abs(tzMin) / 60))}${pad2(Math.abs(tzMin) % 60)}`;
+
+  const asciiTable = (headers, rows) => {
+    const widths = headers.map((h, i) => Math.max(h.length, ...rows.map((r) => String(r[i]).length)));
+    const sep = '+' + widths.map((w) => '-'.repeat(w + 2)).join('+') + '+';
+    const fmt = (r) => '| ' + r.map((c, i) => String(c).padEnd(widths[i])).join(' | ') + ' |';
+    return [sep, fmt(headers), sep, ...rows.map(fmt), sep];
+  };
+
+  await typeCommand(ctx, `proxychains4 -q sqlmap -u "http://${ip}/login.php" --data "user=admin&pass=test" --dbs --batch --level=3 --risk=2`);
   blank();
-  await ctx.wait(160);
-  line('<c>[ SqlHammer 0.9.8 ]</c> web database exploitation toolkit');
+  line('<c>        ___</c>');
+  line('<c>       __H__</c>');
+  line('<c> ___ ___[)]_____ ___ ___  {1.9.2#stable}</c>');
+  line("<c>|_ -| . [,]     | .'| . |</c>");
+  line('<c>|___|_  ["]_|_|_|__,|  _|</c>');
+  line('<c>      |_|V...       |_|   https://sqlmap.org</c>');
+  await ctx.wait(260 + Math.random() * 300);
+  line('<d>[!] legal disclaimer: Usage of sqlmap for attacking targets without prior mutual consent is illegal.</d>');
+  await ctx.wait(240 + Math.random() * 260);
   line(`<g>[*]</g> starting @ ${nowTime()} /${dateSlash()}/`);
-  await ctx.wait(300);
+  await ctx.wait(380 + Math.random() * 420);
 
   const slog = async (level, text, ms = 150) => {
-    const tag = level === 'INFO' ? '<g>[INFO]</g>' : level === 'WARNING' ? '<y>[WARNING]</y>' : '<r>[CRITICAL]</r>';
-    line(`[${nowTime()}] ${tag} ${text}`);
-    await ctx.wait(ms + Math.random() * 90);
+    const tag = level === 'INFO' ? '<g>INFO</g>' : level === 'WARNING' ? '<y>WARNING</y>' : '<r>CRITICAL</r>';
+    line(`[${nowTimeMs()}] [${tag}] ${esc(text)}`);
+    await ctx.wait(ms + Math.random() * 190);
   };
 
   await slog('INFO', 'testing connection to the target URL');
   await slog('INFO', "testing if POST parameter 'user' is dynamic");
-  await slog('WARNING', "POST parameter 'user' does not appear to be dynamic", 200);
-  await slog('INFO', "POST parameter 'user' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 250);
+  await slog('WARNING', "POST parameter 'user' does not appear to be dynamic", 220);
+  line('<y>[!]</y> connection timed out, retrying in 2s ...');
+  await ctx.wait(1700 + Math.random() * 600);
+  await slog('INFO', "POST parameter 'user' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 300);
   await slog('INFO', "testing if POST parameter 'pass' is dynamic");
-  await slog('INFO', "POST parameter 'pass' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 260);
+  await slog('INFO', "POST parameter 'pass' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 280);
+  await slog('INFO', 'checking if the injection point on POST parameter is a false positive');
+  line('<y>[!]</y> Warning: rate limit detected by WAF (HTTP 429), backing off 2s');
+  await ctx.wait(1500 + Math.random() * 500);
   line('injectable parameters: 2');
   line('---');
   line('Parameter: user (POST)');
@@ -2607,111 +2928,202 @@ async function cmdBreach(ctx) {
   line('    Title: MySQL >= 5.0.12 AND time-based blind (query SLEEP)');
   line("    Payload: user=admin' AND (SELECT 5137 FROM (SELECT(SLEEP(5)))kXmR)-- bYpN&pass=test");
   line('---');
-  await ctx.wait(330);
+  await ctx.wait(360 + Math.random() * 380);
   await slog('INFO', 'the back-end DBMS is MySQL', 170);
   line('web server operating system: Linux Ubuntu 22.04 (jammy)');
-  line('web application technology: Apache 2.4.52, PHP 8.1.2');
+  line('web application technology: nginx 1.18.0, PHP 8.1.2');
   line('back-end DBMS: MySQL >= 8.0.35');
+  await ctx.wait(240 + Math.random() * 280);
   await slog('INFO', 'fetching database names', 300);
   line('available databases [5]:');
   for (const db of ['information_schema', 'mysql', 'performance_schema', 'sys']) line(`<g>[*]</g> ${db}`);
   line('<g>[*]</g> <w>nexus_prod</w>');
-  await ctx.wait(280);
-  await slog('INFO', "fetched data logged to text files under '/root/.local/share/sqlhammer/output/10.10.14.23'", 210);
+  await ctx.wait(420 + Math.random() * 420);
+  await slog('INFO', "fetching tables for database 'nexus_prod'", 260);
+  line('Database: nexus_prod');
+  line('[7 tables]');
+  line('+------------------+');
+  line('| api_tokens       |');
+  line('| orders           |');
+  line('| payments         |');
+  line('| sessions         |');
+  line('| users            |');
+  line('| audit_log        |');
+  line('| schema_migrations|');
+  line('+------------------+');
+  await ctx.wait(420 + Math.random() * 420);
+  await slog('INFO', "fetching columns for table 'users' in database 'nexus_prod'", 260);
+  line('Database: nexus_prod');
+  line('Table: users');
+  line('[3 entries]');
+  for (const row of asciiTable(['id', 'username', 'password_hash', 'role'], [
+    [1, 'admin', b1, 'administrator'],
+    [7, 'deploy', a1, 'operator'],
+    [12, 'backup', b2, 'service'],
+  ])) {
+    line(esc(row));
+    await ctx.wait(70 + Math.random() * 90);
+  }
+  await ctx.wait(480 + Math.random() * 460);
+  await slog('INFO', "fetching columns for table 'sessions' in database 'nexus_prod'", 240);
+  line('Database: nexus_prod');
+  line('Table: sessions');
+  line('[2 entries]');
+  for (const row of asciiTable(['id', 'user_id', 'session_token', 'ip_addr', 'expires_at'], [
+    [4181, 1, sessionTok, '10.10.14.88', '2027-01-07 09:14:22'],
+    [4196, 7, sessionTok2, '10.10.14.31', '2027-01-07 11:02:47'],
+  ])) {
+    line(esc(row));
+    await ctx.wait(70 + Math.random() * 90);
+  }
+  await ctx.wait(460 + Math.random() * 420);
+  await slog('INFO', "fetching columns for table 'orders' in database 'nexus_prod'", 240);
+  line('Database: nexus_prod');
+  line('Table: orders');
+  line('[4 entries]');
+  for (const row of asciiTable(['order_id', 'user_id', 'item', 'total_usd', 'status', 'created_at'], [
+    ['ORD-88214', 1, 'Nexus Pro Annual', '1188.00', 'paid', '2026-12-19 14:22:08'],
+    ['ORD-88219', 7, 'Nexus API Tier 3', '540.00', 'paid', '2026-12-20 08:41:55'],
+    ['ORD-88226', 12, 'Nexus Backup Addon', '96.00', 'pending', '2026-12-22 17:03:19'],
+    ['ORD-88231', 1, 'Nexus Pro Monthly', '99.00', 'refunded', '2026-12-23 21:16:40'],
+  ])) {
+    line(esc(row));
+    await ctx.wait(70 + Math.random() * 90);
+  }
+  await ctx.wait(520 + Math.random() * 480);
+  await slog('WARNING', 'unable to flush output buffer, retrying in 2s', 1800);
+  await slog('INFO', `fetched data logged to text files under '/root/.local/share/sqlmap/output/${ip}'`, 260);
   blank();
   line(`<g>[*]</g> ending @ ${nowTime()} /${dateSlash()}/`);
   blank();
-  await ctx.wait(620);
+  await ctx.wait(680 + Math.random() * 520);
 
-  await typeCommand(ctx, `keyhydra -l admin -P /usr/share/wordlists/rockyou.txt -t 4 ssh://${state.target.ip}`);
-  line('<c>KeyHydra 4.2</c> - parallel login auditor');
-  await ctx.wait(180);
-  line(`[INFO] target   ssh://${state.target.ip}:22  OpenSSH 8.9p1 Ubuntu 3ubuntu0.6`);
-  line('[INFO] login    admin');
-  line('[INFO] wordlist /usr/share/wordlists/rockyou.txt (14344399 candidates)');
-  line('[INFO] threads  4, max tasks per server 4');
-  await ctx.wait(190);
-  line(`[INFO] attacking ssh://${state.target.ip}:22/`);
-  await ctx.wait(1500 + Math.random() * 700);
-  line(`<g>[22][ssh]</g> host: ${state.target.ip}   login: <w>admin</w>   password: <w>N3xus@2026!</w>`);
-  await ctx.wait(560);
-  line('<g>[RESULT]</g> 1 valid credential found in 00:00:14 (14344399 candidates)');
-  line(`[INFO] session log saved to /root/.keyhydra/session_${stampCompact()}.log`);
+  await typeCommand(ctx, `hydra -V -l admin -P /usr/share/wordlists/rockyou.txt -t 4 -o /root/.hydra/ssh.log ssh://${ip}`);
+  line('<c>Hydra v9.5 (c) 2023 by van Hauser/THC &amp; David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).</c>');
+  line('');
+  await ctx.wait(260 + Math.random() * 320);
+  line(`Hydra (https://github.com/vanhauser-thc/thc-hydra) starting at ${nowDate().replace(' ', ' ')}:${nowTime().slice(6)}`);
+  line('<y>[WARNING] Restorefile (you have 10 seconds to abort... (use option -I to skip waiting)) from a previous session found, to prevent overwriting, ./hydra.restore</y>');
+  await ctx.wait(1300 + Math.random() * 700);
+  line(`[DATA] max 4 tasks per 1 server, overall 4 tasks, 14344399 login tries (l:1/p:14344399), ~3586100 tries per task`);
+  line(`[DATA] attacking ssh://${ip}:22/`);
+  await ctx.wait(520 + Math.random() * 480);
+  const attempts = ['123456', 'password', 'admin123', 'qwerty', 'letmein', 'nexus2025', 'Welcome1', 'admin@123'];
+  let n = 0;
+  for (const pw of attempts) {
+    n += intRng(rng, 8, 42);
+    line(`<d>[ATTEMPT] target ${esc(ip)} - login: "admin" - pass: "${esc(pw)}" - ${n} of 14344399</d>`);
+    await ctx.wait(160 + Math.random() * 260);
+    if (pw === 'qwerty') {
+      line('<y>[STATUS] 124.00 tries/min, 124 tries in 00:01h, 14344275 to do in 1927:08h, 4 active</y>');
+      await ctx.wait(620 + Math.random() * 520);
+    }
+    if (pw === 'letmein') {
+      line(`<r>[ERROR] could not connect to ${esc(ip)}:22 - Connection refused, retrying in 2s</r>`);
+      await ctx.wait(1700 + Math.random() * 600);
+    }
+  }
+  line('<y>[STATUS] 612.00 tries/min, 612 tries in 00:02h, 14343787 to do in 390:37h, 4 active</y>');
+  await ctx.wait(820 + Math.random() * 720);
+  line(`<g>[22][ssh]</g> host: ${esc(ip)}   login: <w>admin</w>   password: <w>N3xus@2026!</w>`);
+  await ctx.wait(620 + Math.random() * 520);
+  line('<g>1 of 1 target successfully completed, 1 valid password found</g>');
+  line(`Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at ${nowDate()}`);
+  line(`[INFO] session log saved to /root/.hydra/ssh.log`);
   blank();
-  await ctx.wait(650);
+  await ctx.wait(720 + Math.random() * 560);
 
-  await typeCommand(ctx, 'shellforge -q');
-  line('<c>shellforge 6.4.2</c> - exploitation framework (nullpoint labs)');
-  await ctx.wait(220);
-  const sf = '<r>sforge exploit(linux/http/nexus_upload_rce) &gt;</r> ';
-  line('<r>sforge &gt;</r> use exploit/linux/http/nexus_upload_rce');
-  await ctx.wait(180);
-  line('<b>[*]</b> No payload configured, defaulting to cmd/unix/python/session/reverse_tcp');
-  await ctx.wait(160);
-  line(`${sf}set RHOSTS ${state.target.ip}`);
-  line(`RHOSTS =&gt; ${state.target.ip}`);
-  await ctx.wait(130);
+  await typeCommand(ctx, 'msfconsole -q');
+  line('<c>       =[ metasploit v6.4.57-dev                          ]</c>');
+  line('<c>+ -- --=[ 2503 exploits - 1289 auxiliary - 432 post       ]</c>');
+  line('<c>+ -- --=[ 1461 payloads - 47 encoders - 11 nops           ]</c>');
+  line('<c>+ -- --=[ 9 evasion                                       ]</c>');
+  blank();
+  await ctx.wait(520 + Math.random() * 480);
+  const msf = '<c>msf6 &gt;</c> ';
+  const sf = '<c>msf6 exploit(linux/http/nexus_upload_rce) &gt;</c> ';
+  line(`${msf}use exploit/linux/http/nexus_upload_rce`);
+  await ctx.wait(320 + Math.random() * 260);
+  line('<b>[*]</b> No payload configured, defaulting to cmd/unix/python/meterpreter/reverse_tcp');
+  await ctx.wait(220 + Math.random() * 240);
+  line(`${sf}set RHOSTS ${esc(ip)}`);
+  line(`RHOSTS =&gt; ${esc(ip)}`);
+  await ctx.wait(180 + Math.random() * 180);
   line(`${sf}set RPORT 8080`);
   line('RPORT =&gt; 8080');
-  await ctx.wait(130);
-  line(`${sf}set LHOST ${LOCAL_IP}`);
-  line(`LHOST =&gt; ${LOCAL_IP}`);
-  await ctx.wait(130);
+  await ctx.wait(180 + Math.random() * 180);
+  line(`${sf}set LHOST ${TUN_IP}`);
+  line(`LHOST =&gt; ${TUN_IP}`);
+  await ctx.wait(180 + Math.random() * 180);
   line(`${sf}set LPORT 4444`);
   line('LPORT =&gt; 4444');
-  await ctx.wait(230);
+  await ctx.wait(240 + Math.random() * 220);
   line(`${sf}check`);
   blank();
-  await ctx.wait(720);
-  line(`<b>[*]</b> ${state.target.ip}:8080 - checking target ...`);
-  await ctx.wait(820);
-  line('<g>[+]</g> The target appears to be vulnerable. Version 4.2.1 detected.');
-  await ctx.wait(430);
+  await ctx.wait(780 + Math.random() * 680);
+  line(`<b>[*]</b> ${esc(ip)}:8080 - checking target ...`);
+  await ctx.wait(920 + Math.random() * 820);
+  line('<g>[+]</g> The target appears to be vulnerable. Nexus Upload 4.2.1 detected.');
+  await ctx.wait(460 + Math.random() * 420);
   line(`${sf}exploit`);
-  blank();
-  await ctx.wait(520);
-  line(`<b>[*]</b> Started reverse TCP handler on ${LOCAL_IP}:4444`);
-  await ctx.wait(380);
+  await ctx.wait(280 + Math.random() * 220);
+  line('<y>[!]</y> Warning: LHOST is a VPN address (tun0), handler will bind on 10.8.0.14');
+  await ctx.wait(340 + Math.random() * 260);
+  line(`<b>[*]</b> Started reverse TCP handler on ${TUN_IP}:4444`);
+  await ctx.wait(420 + Math.random() * 320);
   line('<b>[*]</b> Running automatic check ("set AutoCheck false" to disable)');
-  await ctx.wait(480);
+  await ctx.wait(480 + Math.random() * 420);
   line('<g>[+]</g> The target is vulnerable.');
   line('<b>[*]</b> Uploading payload to /uploads/tmp_8f3a2c.jsp ...');
-  await ctx.wait(680);
+  await ctx.wait(680 + Math.random() * 520);
+  line(`<y>[!]</y> connection timed out on ${esc(ip)}:8080, retrying in 2s ...`);
+  await ctx.wait(1700 + Math.random() * 700);
   line('<b>[*]</b> Triggering payload...');
-  await ctx.wait(540);
-  line(`<b>[*]</b> Sending stage (24772 bytes) to ${state.target.ip}`);
-  await ctx.wait(820);
-  line(`<b>[*]</b> Session 1 opened (${LOCAL_IP}:4444 -&gt; ${state.target.ip}:53124) at ${nowDate()} ${tzName()}`);
+  await ctx.wait(540 + Math.random() * 440);
+  line(`<b>[*]</b> Sending stage (24772 bytes) to ${esc(ip)}`);
+  await ctx.wait(820 + Math.random() * 540);
+  line(`<b>[*]</b> Meterpreter session 1 opened (${TUN_IP}:4444 -&gt; ${esc(ip)}:${sessPort}) at ${nowDate()}:${nowTime().slice(6)} ${tzStr}`);
   state.pwned = true;
+  addNode(ip, ip, `${host} shell`, 'owned');
   blank();
-  await ctx.wait(380);
+  await ctx.wait(420 + Math.random() * 320);
 
-  const SP = '<span class="ps">session(1) &gt;</span> ';
-  await typeAt(ctx, SP, 'getuid');
+  const MP = '<span class="ps">meterpreter &gt;</span> ';
+  await typeAt(ctx, MP, 'getuid');
+  line('Server username: www-data');
+  await ctx.wait(320 + Math.random() * 260);
+  await typeAt(ctx, MP, 'getsystem');
+  line('...got system via technique 1 (Named Pipe Impersonation (In Memory/Admin)).');
+  await ctx.wait(360 + Math.random() * 280);
+  await typeAt(ctx, MP, 'getuid');
   line('Server username: root');
-  await ctx.wait(280);
-  await typeAt(ctx, SP, 'sysinfo');
-  line(`Computer        : ${state.target.host}`);
+  await ctx.wait(280 + Math.random() * 220);
+  await typeAt(ctx, MP, 'sysinfo');
+  line(`Computer        : ${esc(host)}`);
   line('OS              : Ubuntu 22.04 (Linux 5.15.0-91-generic)');
   line('Architecture    : x64');
   line('Language        : en_US');
   line('Domain          : WORKGROUP');
   line('Logged On Users : 3');
-  line('Agent           : python/linux');
-  await ctx.wait(340);
-  await typeAt(ctx, SP, 'hashdump');
-  line('root:$6$tK9xQ2mR$Yb8xQ2vN5cJ7wK1pD4sA6fG9hM3zC0eR7uT2iO5pL8kF1nX:0:0:root:/root:/bin/bash');
-  line('nexus:$6$pW4mR7vT$9cK2xL5nQ8wJ3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD:1000:1000:Nexus Admin:/home/nexus:/bin/bash');
-  line('www-data:$6$zL2cV8nB$3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD4wJ7fH6dA1sG:33:33:www-data:/var/www:/usr/sbin/nologin');
-  await ctx.wait(520);
-  await typeAt(ctx, SP, 'download /srv/backup/nexus_prod_2026.sql.gz /root/loot/');
-  line('<b>[*]</b> Downloading: /srv/backup/nexus_prod_2026.sql.gz -&gt; /root/loot/nexus_prod_2026.sql.gz');
+  line('Meterpreter     : python/linux');
+  await ctx.wait(360 + Math.random() * 300);
+  await typeAt(ctx, MP, 'hashdump');
+  line('admin:$6$tK9xQ2mR$Yb8xQ2vN5cJ7wK1pD4sA6fG9hM3zC0eR7uT2iO5pL8kF1nX:1000:1000:admin:/home/admin:/bin/bash');
+  line('deploy:$6$pW4mR7vT$9cK2xL5nQ8wJ3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD:1001:1001:deploy:/home/deploy:/bin/bash');
+  line('backup:$6$zL2cV8nB$3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD4wJ7fH6dA1sG:1002:1002:backup:/home/backup:/usr/sbin/nologin');
+  await ctx.wait(520 + Math.random() * 420);
+  await typeAt(ctx, MP, 'download /srv/backup/nexus_prod_2026.sql.gz /root/loot/');
+  line(`<b>[*]</b> Downloading: /srv/backup/nexus_prod_2026.sql.gz -&gt; /root/loot/nexus_prod_2026.sql.gz`);
   const dlRow = line('');
   const t0 = performance.now();
   let lastTick = 0;
   for (;;) {
-    const p = Math.min(1, (performance.now() - t0) / 4600);
-    dlRow.innerHTML = `<b>[*]</b> Downloaded ${(LOOT_MIB * p).toFixed(2)} MiB of 1.20 GiB (${(p * 100).toFixed(1)}%)`;
+    const el = performance.now() - t0;
+    let p;
+    if (el < 2600) p = (el / 2600) * 0.98;
+    else if (el < 4300) p = 0.98 + Math.sin(el / 70) * 0.0012;
+    else p = Math.min(1, 0.98 + ((el - 4300) / 500) * 0.02);
+    dlRow.innerHTML = `<b>[*]</b> Downloaded ${(LOOT_MIB * p).toFixed(2)} MiB of 1.20 GiB (${(p * 100).toFixed(1)}%)${el >= 2600 && el < 4300 ? ' <d>retrying chunk 19482...</d>' : ''}`;
     scrollBottom();
     if (performance.now() - lastTick > 160) {
       click(0.02, 0.65);
@@ -2721,33 +3133,33 @@ async function cmdBreach(ctx) {
     await ctx.wait(50 + Math.random() * 45);
   }
   await ctx.wait(200);
-  line('<b>[*]</b> download   : /srv/backup/nexus_prod_2026.sql.gz -&gt; /root/loot/nexus_prod_2026.sql.gz');
+  line('<g>[+]</g> download   : /srv/backup/nexus_prod_2026.sql.gz -&gt; /root/loot/nexus_prod_2026.sql.gz');
   blank();
-  await ctx.wait(320);
+  await ctx.wait(360 + Math.random() * 300);
 
-  await typeAt(ctx, SP, 'shell');
+  await typeAt(ctx, MP, 'shell');
   line('Process 48213 created.');
   line('Channel 1 created.');
-  await ctx.wait(520);
+  await ctx.wait(520 + Math.random() * 360);
   await printBanner(ctx);
-  line(`<g>[+]</g> root shell established on ${state.target.host} (${state.target.ip})`);
+  line(`<g>[+]</g> root shell established on ${esc(host)} (${esc(ip)})`);
   line('<g>[+]</g> 1.20 GiB exfiltrated to /root/loot/nexus_prod_2026.sql.gz');
   blank();
-  await ctx.wait(650);
+  await ctx.wait(680 + Math.random() * 420);
 
-  const SH = `<span class="gp">root@${state.target.host}</span>:<span class="gp2">~</span><span class="ps">#</span> `;
+  const SH = `<span class="gp">root@${esc(host)}</span>:<span class="gp2">~</span><span class="ps">#</span> `;
   await typeAt(ctx, SH, 'id');
   line('uid=0(root) gid=0(root) groups=0(root)');
-  await ctx.wait(380);
+  await ctx.wait(380 + Math.random() * 300);
   await typeAt(ctx, SH, 'exit');
-  await ctx.wait(220);
-  await typeAt(ctx, SP, 'exit');
+  await ctx.wait(240 + Math.random() * 200);
+  await typeAt(ctx, MP, 'exit');
   line('<b>[*]</b> Shutting down session 1 ...');
-  await ctx.wait(360);
-  line(`<b>[*]</b> ${state.target.ip} - Session 1 closed.  Reason: User exit`);
-  await ctx.wait(280);
+  await ctx.wait(380 + Math.random() * 260);
+  line(`<b>[*]</b> ${esc(ip)} - Meterpreter session 1 closed.  Reason: User exit`);
+  await ctx.wait(300 + Math.random() * 240);
   line(`${sf}exit`);
-  await ctx.wait(300);
+  await ctx.wait(320 + Math.random() * 260);
   blank();
 }
 
@@ -2784,6 +3196,8 @@ async function cmdWipe(ctx) {
   line(`<g>[+]</g> /root/loot                     removed${state.loot ? ` (${state.loot.items.length} files)` : ' (1.20 GiB)'}`);
   state.loot = null;
   await ctx.wait(200);
+  line('<y>[!]</y> journald rotated /var/log/syslog during overwrite, retrying in 2s ...');
+  await ctx.wait(1500 + Math.random() * 500);
   line('<g>[+]</g> shell history                  cleared');
   await ctx.wait(220);
   line(`<w>[blackout]</w> 13 artifacts erased, 74.9 MB overwritten, 0 errors, ${nowTime()}`);
@@ -2794,11 +3208,10 @@ async function cmdWipe(ctx) {
 }
 
 async function cmdDemo(ctx) {
-  await typeCommand(ctx, `ghostrecon -sV -O -p- --fast ${state.target.ip}`);
   await cmdRecon(ctx);
-  await ctx.wait(550);
+  await ctx.wait(650 + Math.random() * 550);
   await cmdBreach(ctx);
-  await ctx.wait(450);
+  await ctx.wait(550 + Math.random() * 450);
   await cmdWipe(ctx);
 }
 
@@ -2923,9 +3336,9 @@ async function cmdWeb(ctx, rawSite) {
     return;
   }
   line(`<w>[web]</w> analyzing ${domain} ...`);
-  await ctx.wait(280);
-  line('<b>[*]</b> resolving host ...');
-  await ctx.wait(420);
+  await ctx.wait(280 + Math.random() * 240);
+  line(`<b>[${nowTimeMs()}]</b> resolving host ...`);
+  await ctx.wait(420 + Math.random() * 360);
   const site = lookupSite(domain);
   if (!site) {
     line(`curl: (6) Could not resolve host: ${esc(domain)}`);
@@ -2936,6 +3349,7 @@ async function cmdWeb(ctx, rawSite) {
     return;
   }
   const rng = mulberry32(hashStr(domain));
+  const srng = mulberry32(hashStr('scan:' + domain + ':' + dayKey()));
   const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
   const pick = (arr) => arr[Math.floor(rng() * arr.length)];
   const brandRaw = domain.split('.')[0].replace(/[-_]+/g, ' ').trim();
@@ -2958,51 +3372,68 @@ async function cmdWeb(ctx, rawSite) {
   const title = site.title;
 
   line(`    A      ${ip}`);
-  await ctx.wait(110);
+  await ctx.wait(110 + Math.random() * 140);
   line(`    AAAA   ${ipv6}`);
   line(`    NS     ${ns1}, ${ns2}`);
   line(`    MX     mail.${domain} (10)`);
-  await ctx.wait(280);
-  line(`<b>[*]</b> whois: registrar ${registrar} | created ${year}-${month}-${day} | expires ${expYear}-${month}-${day}`);
-  await ctx.wait(320);
-  line(`<b>[*]</b> fetching https://${domain}/ ...`);
-  await ctx.wait(520);
+  await ctx.wait(280 + Math.random() * 320);
+  line(`<b>[${nowTimeMs()}]</b> whois: registrar ${registrar} | created ${year}-${month}-${day} | expires ${expYear}-${month}-${day}`);
+  await ctx.wait(320 + Math.random() * 280);
+  await typeCommand(ctx, `curl -sS -D - -o /dev/null --max-time 10 https://${domain}/`);
   line('    HTTP/2 200 OK');
   line(`    server: ${server}`);
   line(`    x-powered-by: ${powered}`);
   line(`    title: ${title}`);
-  await ctx.wait(260);
-  line('<b>[*]</b> crawling: robots.txt (200), sitemap.xml (200), /login (200), /admin (302), /.git/config (403)');
-  await ctx.wait(280);
-  line(`<b>[*]</b> fingerprint: ${server} | ${powered} | MySQL | jQuery ${jq}`);
-  await ctx.wait(420);
+  await ctx.wait(260 + Math.random() * 260);
+  line(`<b>[${nowTimeMs()}]</b> crawling: robots.txt (200), sitemap.xml (200), /login (200), /admin (302), /.git/config (403)`);
+  await ctx.wait(280 + Math.random() * 300);
+  line(`<b>[${nowTimeMs()}]</b> fingerprint: ${server} | ${powered} | MySQL | jQuery ${jq}`);
+  await ctx.wait(420 + Math.random() * 380);
   blank();
-  line('<b>[*]</b> vulnerability scan: 148 checks (sqli, xss, lfi, ssrf, upload, auth, headers)');
+  await typeCommand(ctx, `nuclei -u https://${domain} -severity critical,high,medium -stats -silent`);
+  line(`<b>[${nowTimeMs()}]</b> vulnerability scan: 148 checks (sqli, xss, lfi, ssrf, upload, auth, headers)`);
   const scanRow = line('');
   const paths = ['/', '/login', '/search', '/profile', '/api/v1/users', '/upload', '/admin', '/download', '/api/fetch', '/backup/'];
   const scanStart = performance.now();
   for (;;) {
-    const p = Math.min(1, (performance.now() - scanStart) / 2900);
+    const el = performance.now() - scanStart;
+    let p;
+    if (el < 2500) p = (el / 2500) * 0.98;
+    else if (el < 3800) p = 0.98 + Math.sin(el / 75) * 0.0012;
+    else p = Math.min(1, 0.98 + ((el - 3800) / 320) * 0.02);
+    const shown = Math.min(98, Math.floor(p * 100));
     const filled = Math.round(p * 20);
     const bar = '█'.repeat(filled) + '░'.repeat(20 - filled);
     const curPath = paths[Math.min(paths.length - 1, Math.floor(p * paths.length))];
-    scanRow.innerHTML = `<b>[scan]</b> ${bar} ${String(Math.round(p * 100)).padStart(3, ' ')}%  ${curPath}`;
+    scanRow.innerHTML = `<b>[${nowTimeMs()}] [scan]</b> ${bar} ${String(p >= 1 ? 100 : shown).padStart(3, ' ')}%  ${curPath}${el >= 2500 && el < 3800 ? ' <d>rate limit, waiting...</d>' : ''}`;
     scrollBottom();
     if (p >= 1) break;
-    await ctx.wait(70 + Math.random() * 50);
+    await ctx.wait(70 + Math.random() * 55);
   }
-  await ctx.wait(420);
+  await ctx.wait(420 + Math.random() * 380);
+  const noiseRoll = srng();
+  if (noiseRoll < 0.5) {
+    line(`<y>[!]</y> connection timed out on ${esc(domain)}/api/v1/users, retrying in 2s ...`);
+    await ctx.wait(1700 + Math.random() * 700);
+  }
+  line(`<y>[!]</y> Warning: rate limit detected (HTTP 429), throttling to 8 req/s`);
+  await ctx.wait(700 + Math.random() * 500);
+  line(`<d>[${nowTimeMs()}] [INFO] checked CVE-2021-44228 (Log4Shell) JNDI probe: no callback</d>`);
+  line(`<d>[${nowTimeMs()}] [INFO] checked CVE-2023-44487 (HTTP/2 rapid reset): not vulnerable</d>`);
+  await ctx.wait(360 + Math.random() * 320);
 
-  const found = Math.random() < 0.72;
+  const found = srng() < 0.72;
+  const sInt = (a, b) => a + Math.floor(srng() * (b - a + 1));
+  const sPick = (arr) => arr[Math.floor(srng() * arr.length)];
   if (!found) {
     line('<b>[i]</b> scan complete: 0 exploitable findings');
-    await ctx.wait(180);
+    await ctx.wait(220 + Math.random() * 200);
     line('<y>[low]</y> missing security headers (CSP, HSTS)');
     line(`<y>[low]</y> server version disclosure: ${server}`);
-    await ctx.wait(260);
+    await ctx.wait(280 + Math.random() * 240);
     line('<b>[i]</b> no known exploit path, target appears hardened');
-    await ctx.wait(240);
-    line(`<d>try "web ${domain}" again or pick another site</d>`);
+    await ctx.wait(260 + Math.random() * 220);
+    line(`<d>daily fingerprint ${dayKey()}: result repeats today and rotates after 00:00</d>`);
     blank();
     return;
   }
@@ -3028,56 +3459,62 @@ async function cmdWeb(ctx, rawSite) {
     ['LOW', 'Cookie without HttpOnly flag', '/login', 'CWE-1004'],
     ['LOW', 'Server version disclosure', '/', 'CWE-200'],
   ];
-  const rpick = (arr) => arr[Math.floor(Math.random() * arr.length)];
-  const primary = rpick(highPool);
+  const primary = sPick(highPool);
   const extras = [];
-  const extraCount = Math.floor(Math.random() * 3);
+  const extraCount = sInt(0, 2);
   const pool = extraPool.slice();
   for (let i = 0; i < extraCount && pool.length; i++) {
-    const idx = Math.floor(Math.random() * pool.length);
+    const idx = Math.floor(srng() * pool.length);
     extras.push(pool.splice(idx, 1)[0]);
   }
   const vulns = [primary].concat(extras);
   const sevTag = (sev) => (sev === 'CRIT' ? '<r><w>[CRIT]</w></r>' : sev === 'HIGH' ? '<r>[HIGH]</r>' : sev === 'MED' ? '<y>[MED]</y>' : '<c>[LOW]</c>');
   line(`<g>[+]</g> ${vulns.length} ${vulns.length === 1 ? 'vulnerability' : 'vulnerabilities'} found`);
-  await ctx.wait(220);
+  await ctx.wait(240 + Math.random() * 220);
   for (const v of vulns) {
-    line(`  ${sevTag(v[0])} ${pad(v[1], 34)} ${pad(v[2], 28)} ${v[3]}`);
-    await ctx.wait(160 + Math.random() * 140);
+    line(`  [${nowTimeMs()}] ${sevTag(v[0])} ${pad(v[1], 34)} ${pad(v[2], 28)} ${v[3]}`);
+    await ctx.wait(180 + Math.random() * 260);
   }
-  await ctx.wait(450);
+  await ctx.wait(480 + Math.random() * 420);
   blank();
   line(`<b>[*]</b> auto-exploiting: ${primary[1]} @ ${primary[2]} (${primary[3]})`);
-  await ctx.wait(650);
-  line('<b>[*]</b> sending payload ...');
-  await ctx.wait(520);
-  line('<b>[*]</b> verifying code execution ...');
-  await ctx.wait(680);
+  await ctx.wait(650 + Math.random() * 520);
+  line(`<b>[${nowTimeMs()}]</b> sending payload ...`);
+  await ctx.wait(560 + Math.random() * 420);
+  line('<y>[!]</y> WAF returned 403 (rule 942100), retrying with tamper script space2comment');
+  await ctx.wait(1500 + Math.random() * 700);
+  line(`<b>[${nowTimeMs()}]</b> verifying code execution ...`);
+  await ctx.wait(680 + Math.random() * 480);
+  line(`<b>[*]</b> Started reverse TCP handler on ${TUN_IP}:4444`);
+  await ctx.wait(340 + Math.random() * 300);
   line(`<g>[+]</g> shell obtained: www-data@${domain} (/var/www/${slug})`);
-  await ctx.wait(380);
+  await ctx.wait(380 + Math.random() * 340);
+  line(`<b>[*]</b> Meterpreter session 1 opened (${TUN_IP}:4444 -&gt; ${ip}:${sInt(40000, 59000)}) at ${nowDate()}:${nowTime().slice(6)}`);
+  await ctx.wait(360 + Math.random() * 300);
   line('<b>[*]</b> escalating privileges ...');
-  await ctx.wait(620);
-  line('<g>[+]</g> root access confirmed (uid=0)');
-  await ctx.wait(320);
+  await ctx.wait(620 + Math.random() * 460);
+  line(`<g>[+]</g> root access confirmed (uid=0)`);
+  await ctx.wait(320 + Math.random() * 280);
+  addNode(domain, ip, server, 'site');
   const kind = site.cat === 'games' ? 'exe' : site.cat === 'movies' ? 'movie' : site.cat === 'gov' ? 'gov' : 'file';
   let items = [];
   if (site.cat === 'games') {
     line('<b>[*]</b> locating game builds and installer depots ...');
-    await ctx.wait(520);
+    await ctx.wait(520 + Math.random() * 380);
     line('    storage: /mnt/builds/publishing (NFS 42 TB)');
     line('    builds: 3 installers, 1 preload depot');
-    await ctx.wait(360);
+    await ctx.wait(360 + Math.random() * 280);
     items = site.files.map((f) => ({ name: f[0], size: f[1], body: '' }));
   } else if (site.cat === 'movies') {
     line('<b>[*]</b> locating media library and master files ...');
-    await ctx.wait(520);
+    await ctx.wait(520 + Math.random() * 380);
     line('    storage: /mnt/media/vault (NFS 180 TB)');
     line('    library: 3 masters, 4K HDR, Dolby Vision');
-    await ctx.wait(360);
+    await ctx.wait(360 + Math.random() * 280);
     items = site.files.map((f) => ({ name: f[0], size: f[1], body: '' }));
   } else if (site.cat === 'gov') {
     line('<b>[*]</b> locating classified archives and databases ...');
-    await ctx.wait(520);
+    await ctx.wait(520 + Math.random() * 380);
     line('    storage: /srv/archives/classified (LUKS encrypted)');
     const pool = site.files.slice();
     const lrng = mulberry32(hashStr('loot:' + domain));
@@ -3086,17 +3523,17 @@ async function cmdWeb(ctx, rawSite) {
       items.push({ name: f[0], size: f[1], body: govBody(f[0], f[2], brand) });
     }
     line(`    vault: ${items.length} documents, 1 database dump`);
-    await ctx.wait(360);
+    await ctx.wait(360 + Math.random() * 280);
   } else {
     line('<b>[*]</b> enumerating databases and backups ...');
-    await ctx.wait(520);
+    await ctx.wait(520 + Math.random() * 380);
     const dbName = `${slug.slice(0, 12)}_prod`;
     const users = int(320, 98000);
     const admins = int(1, 4);
     line(`    database: ${dbName} (MySQL 8.0.36)`);
     line('    tables: users, sessions, orders, payments, api_tokens');
     line(`    users: ${users.toLocaleString('en-US')} rows (${admins} admin, ${int(2, 24)} editors)`);
-    await ctx.wait(380);
+    await ctx.wait(380 + Math.random() * 300);
     items = site.files.map((f) => ({ name: f[0], size: f[1], body: '' }));
   }
   state.loot = { domain, kind, items };
@@ -3104,13 +3541,13 @@ async function cmdWeb(ctx, rawSite) {
   line(`<g>[+]</g> ${items.length} ${items.length === 1 ? 'file' : 'files'} staged in /root/loot:`);
   for (const it of items) {
     line(`      <a href="#" class="lootlink" data-loot="${esc(it.name)}">${esc(it.name)}</a>  <d>${esc(it.size)}</d>`);
-    await ctx.wait(120);
+    await ctx.wait(120 + Math.random() * 140);
   }
   line(`<d>download: get &lt;file&gt;   (example: get ${esc(items[0].name)})</d>`);
-  await ctx.wait(380);
+  await ctx.wait(380 + Math.random() * 300);
   await printBanner(ctx);
   line(`<g>[+]</g> ${domain} pwned - ${items.length} ${items.length === 1 ? 'file' : 'files'} ready for download`);
-  await ctx.wait(300);
+  await ctx.wait(300 + Math.random() * 260);
   blank();
 }
 
@@ -3119,9 +3556,10 @@ async function cmdStatus(ctx) {
   await ctx.wait(180);
   line(`  target    ${state.target.ip}  (${state.target.host})`);
   line('  services  22, 25, 80, 443, 3306, 8080');
+  line(`  tunnel    tun0 ${TUN_IP} (wg0 ${WG_IP}) -&gt; ${PROXY_CHAIN.length} proxy hops (${PROXY_CHAIN.map((h) => h.cc).join('/')})`);
   line('  vector    sqlhammer -&gt; keyhydra -&gt; shellforge');
   line(`  access    ${state.pwned ? '<g>root (uid=0)</g>' : '<d>none</d>'}`);
-  line(`  loot      ${state.pwned ? '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB' : '<d>none</d>'}`);
+  line(`  loot      ${state.loot && state.loot.items ? `/root/loot/${state.loot.items.length} files (${state.loot.domain})` : state.pwned ? '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB' : '<d>none</d>'}`);
   line(`  traces    ${state.wiped ? '<g>clean</g>' : state.pwned ? '<y>exposed</y>' : '<d>n/a</d>'}`);
   await ctx.wait(150);
   blank();
@@ -3285,5 +3723,135 @@ titlebar.addEventListener('dblclick', () => {
 });
 
 window.addEventListener('resize', scrollBottom);
+
+const elCpu = document.getElementById('st-cpu');
+const elRam = document.getElementById('st-ram');
+const elNet = document.getElementById('st-net');
+const elVpn = document.getElementById('st-vpn');
+const elTarget = document.getElementById('st-target');
+const elProxy = document.getElementById('st-proxy');
+const elClock = document.getElementById('st-clock');
+const elLink = document.getElementById('st-link');
+const elChain = document.getElementById('st-chain');
+const elCursor = document.getElementById('st-cursor');
+const elNodes = document.getElementById('nodes');
+const elNodesCount = document.getElementById('nodes-count');
+const elSideClock = document.getElementById('side-clock');
+const elRate = document.getElementById('traffic-rate');
+const elRx = document.getElementById('rx-val');
+const elTx = document.getElementById('tx-val');
+const trafficCanvas = document.getElementById('traffic');
+const sessStart = Date.now();
+const traffic = { rx: [], tx: [], rxVal: 0, txVal: 0 };
+
+function addNode(host, ip, info, role = 'host') {
+  if (!ip) return;
+  const found = state.nodes.find((n) => n.ip === ip);
+  if (found) {
+    found.host = host || found.host;
+    found.info = info || found.info;
+  } else {
+    state.nodes.push({ host: host || ip, ip, info: info || '', role });
+  }
+  if (state.nodes.length > 8) state.nodes.shift();
+  renderNodes();
+}
+
+function renderNodes() {
+  if (!elNodes) return;
+  elNodes.innerHTML = state.nodes.map((n) => `<div class="node"><span class="ndot"></span><div class="nmeta"><b>${esc(n.host)}</b><span>${esc(n.ip)}${n.info ? ' · ' + esc(n.info) : ''}</span></div></div>`).join('');
+  if (elNodesCount) elNodesCount.textContent = String(state.nodes.length).padStart(2, '0');
+}
+
+function refreshStatus() {
+  if (elTarget) elTarget.textContent = `${state.target.ip} ${state.target.host}`;
+  if (elNet) elNet.textContent = `tun0 ${TUN_IP}`;
+  if (elVpn) {
+    elVpn.textContent = 'active';
+    elVpn.className = 'ok';
+  }
+  if (elChain) elChain.textContent = `${PROXY_CHAIN.length} hops`;
+}
+
+function tickStatus() {
+  state.cpu = Math.max(9, Math.min(86, (state.cpu || 23) + (Math.random() * 14 - 7)));
+  if (elCpu) elCpu.textContent = `${Math.round(state.cpu)}%`;
+  state.ram = 1.55 + Math.sin(Date.now() / 9000) * 0.25 + Math.random() * 0.35 + (state.busy ? 0.4 : 0);
+  if (elRam) elRam.textContent = `${state.ram.toFixed(1)}G`;
+  if (elClock) elClock.textContent = nowTime();
+  if (elLink) elLink.textContent = `tun0 up ${TUN_IP}`;
+  if (elCursor) elCursor.textContent = state.busy ? 'busy' : 'idle';
+  if (elSideClock) {
+    const s = Math.floor((Date.now() - sessStart) / 1000);
+    elSideClock.textContent = `${pad2(Math.floor(s / 60))}:${pad2(s % 60)}`;
+  }
+  refreshStatus();
+}
+
+function tickTraffic() {
+  const busy = state.busy;
+  const base = busy ? 2.2 : 0.25;
+  traffic.rxVal = Math.max(0.05, traffic.rxVal * 0.55 + Math.random() * base * (busy ? 3.4 : 0.9) + (Math.random() < 0.08 ? base * 4 : 0));
+  traffic.txVal = Math.max(0.02, traffic.txVal * 0.55 + Math.random() * base * (busy ? 1.3 : 0.35) + (Math.random() < 0.06 ? base * 2 : 0));
+  traffic.rx.push(traffic.rxVal);
+  traffic.tx.push(traffic.txVal);
+  if (traffic.rx.length > 56) {
+    traffic.rx.shift();
+    traffic.tx.shift();
+  }
+  if (elRx) elRx.textContent = `${traffic.rxVal.toFixed(1)} MB/s`;
+  if (elTx) elTx.textContent = `${traffic.txVal.toFixed(1)} MB/s`;
+  if (elRate) elRate.textContent = `${(traffic.rxVal + traffic.txVal).toFixed(1)} MB/s`;
+  if (!trafficCanvas) return;
+  const g = trafficCanvas.getContext('2d');
+  if (!g) return;
+  const w = trafficCanvas.width;
+  const h = trafficCanvas.height;
+  g.clearRect(0, 0, w, h);
+  g.strokeStyle = '#1c1c1c';
+  g.lineWidth = 1;
+  for (let x = 0; x <= w; x += 31) {
+    g.beginPath();
+    g.moveTo(x + 0.5, 0);
+    g.lineTo(x + 0.5, h);
+    g.stroke();
+  }
+  for (let y = 0; y <= h; y += 23) {
+    g.beginPath();
+    g.moveTo(0, y + 0.5);
+    g.lineTo(w, y + 0.5);
+    g.stroke();
+  }
+  const max = Math.max(4, ...traffic.rx, ...traffic.tx);
+  const draw = (arr, color) => {
+    if (arr.length < 2) return;
+    g.strokeStyle = color;
+    g.lineWidth = 1.6;
+    g.beginPath();
+    arr.forEach((v, i) => {
+      const x = (i / 55) * w;
+      const y = h - 4 - (v / max) * (h - 12);
+      if (i === 0) g.moveTo(x, y);
+      else g.lineTo(x, y);
+    });
+    g.stroke();
+  };
+  draw(traffic.tx, '#4d9fff');
+  draw(traffic.rx, '#3ddc5a');
+}
+
+function initDashboard() {
+  if (!state.nodes.length) {
+    addNode('gateway', '10.8.0.1', 'tun0', 'gw');
+    addNode('kali', TUN_IP, `wg0 ${WG_IP}`, 'local');
+  }
+  renderNodes();
+  tickStatus();
+  tickTraffic();
+  setInterval(tickStatus, 1000);
+  setInterval(tickTraffic, 420);
+}
+
+initDashboard();
 
 boot();

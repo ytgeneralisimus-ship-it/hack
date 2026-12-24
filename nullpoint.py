@@ -6,6 +6,7 @@ import random
 import re
 import shutil
 import zlib
+import math
 
 if os.name == 'nt':
     os.system('')
@@ -2075,6 +2076,88 @@ def white(s):
     return col('97', s)
 
 
+TUN_IP = '10.8.0.14'
+WG_IP = '10.66.0.14'
+PROXY_CHAIN = [
+    {'ip': '185.244.25.61', 'cc': 'NL', 'city': 'Amsterdam', 'asn': 'AS9009 M247 Europe', 'rdns': 'edge-ams1.m247.net'},
+    {'ip': '91.132.137.42', 'cc': 'DE', 'city': 'Frankfurt', 'asn': 'AS24940 Hetzner Online', 'rdns': 'static.42.137.132.91.clients.your-server.de'},
+    {'ip': '138.199.21.17', 'cc': 'FR', 'city': 'Paris', 'asn': 'AS16276 OVH SAS', 'rdns': 'vps-21-17.ovh.net'},
+    {'ip': '194.26.135.88', 'cc': 'SE', 'city': 'Stockholm', 'asn': 'AS51396 Pfcloud UG', 'rdns': 'host-88-135-26-194.pfcloud.net'},
+]
+MAC_VENDORS = [
+    ('00:0C:29', 'VMware, Inc.'),
+    ('00:50:56', 'VMware, Inc.'),
+    ('00:1A:A1', 'Cisco Systems, Inc'),
+    ('00:0C:41', 'Cisco-Linksys, LLC'),
+    ('3C:97:0E', 'Intel Corporate'),
+    ('A4:BB:6D', 'Intel Corporate'),
+    ('00:14:22', 'Dell Inc.'),
+    ('00:1F:29', 'Hewlett Packard'),
+]
+APT_PKGS = {
+    'nmap': ('7.95+dfsg-1', '1,902 kB'),
+    'hydra': ('9.5-2', '142 kB'),
+    'sqlmap': ('1.9.2-1', '9,842 kB'),
+    'metasploit-framework': ('6.4.57-0kali1', '412 MB'),
+    'proxychains4': ('4.17-1', '38 kB'),
+    'tor': ('0.4.8.13-1', '3,214 kB'),
+    'gobuster': ('3.6-0kali1', '4,728 kB'),
+    'nikto': ('2.5.0-0kali1', '428 kB'),
+    'ffuf': ('2.1.0-0kali2', '3,816 kB'),
+    'whatweb': ('0.5.5-0kali1', '1,984 kB'),
+    'john': ('1.9.0+jumbo-1', '18.4 MB'),
+    'hashcat': ('6.2.6-1', '24.8 MB'),
+    'masscan': ('1.3.2-1', '512 kB'),
+    'tcpdump': ('4.99.4-3', '486 kB'),
+    'traceroute': ('2.1.1-1', '64 kB'),
+    'netcat-traditional': ('1.10-48', '74 kB'),
+    'dnsutils': ('9.18.28-1', '362 kB'),
+    'nuclei': ('3.3.5-0kali1', '21.4 MB'),
+    'exploitdb': ('2026122400', '42.1 MB'),
+    'seclists': ('2026.3-0kali1', '88.4 MB'),
+    'wireshark-common': ('4.2.2-1', '486 kB'),
+    'curl': ('8.5.0-2', '448 kB'),
+    'git': ('2.43.0-1', '8,420 kB'),
+    'python3-pip': ('24.0+dfsg-1', '1,486 kB'),
+}
+APT_DEFAULT = ['nmap', 'hydra', 'sqlmap', 'metasploit-framework', 'proxychains4', 'tor', 'gobuster', 'ffuf', 'whatweb', 'nikto', 'john', 'hashcat']
+
+
+def now_time_ms():
+    t = time.time()
+    return time.strftime('%H:%M:%S', time.localtime(t)) + f'.{int((t % 1) * 1000):03d}'
+
+
+def day_key():
+    return time.strftime('%Y%m%d')
+
+
+def rand_chars(rng, chars, n):
+    return ''.join(chars[int(rng.random() * len(chars))] for _ in range(n))
+
+
+def bcrypt_hash(rng):
+    return '$2y$10$' + rand_chars(rng, './ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789', 53)
+
+
+def argon_hash(rng):
+    b64 = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+    return '$argon2id$v=19$m=65536,t=3,p=4$' + rand_chars(rng, b64, 22) + '$' + rand_chars(rng, b64, 43)
+
+
+def rand_mac(rng):
+    prefix, vendor = MAC_VENDORS[int(rng.random() * len(MAC_VENDORS))]
+    tail = ':'.join(f'{int(rng.random() * 256):02X}' for _ in range(3))
+    return f'{prefix}:{tail} ({vendor})'
+
+
+def tz_offset():
+    off = -time.timezone if not time.localtime().tm_isdst else -time.altzone
+    sign = '+' if off >= 0 else '-'
+    off = abs(off)
+    return f'{sign}{off // 3600:02d}{(off % 3600) // 60:02d}'
+
+
 def wait(t):
     if t > 0:
         time.sleep(t * SPEED)
@@ -2136,21 +2219,40 @@ def kali_sign():
     return blue('└─') + red('#') + ' '
 
 
-def type_at(prompt, cmd):
+def type_at(prompt, cmd, human=False):
     sys.stdout.write(prompt)
     sys.stdout.flush()
-    for ch in cmd:
-        sys.stdout.write(ch)
-        sys.stdout.flush()
-        wait(0.010 + random.random() * 0.022 + (0.016 if ch == ' ' else 0))
+
+    def type_chars(text):
+        for ch in text:
+            sys.stdout.write(ch)
+            sys.stdout.flush()
+            wait(0.016 + random.random() * 0.05 + (0.03 if ch == ' ' else 0))
+            if random.random() < 0.035:
+                wait(0.16 + random.random() * 0.24)
+
+    sp = cmd.find(' ')
+    word = cmd if sp == -1 else cmd[:sp]
+    if human and len(word) >= 4 and random.random() < 0.42:
+        typo = word[:2] + word[3] + word[2] + word[4:]
+        type_chars(typo)
+        wait(0.24 + random.random() * 0.32)
+        for _ in range(len(word) - 2):
+            sys.stdout.write('\b \b')
+            sys.stdout.flush()
+            wait(0.055 + random.random() * 0.065)
+        wait(0.12 + random.random() * 0.16)
+        type_chars(cmd[2:])
+    else:
+        type_chars(cmd)
     sys.stdout.write('\n')
     sys.stdout.flush()
-    wait(0.16 + random.random() * 0.1)
+    wait(0.16 + random.random() * 0.16)
 
 
 def scripted(cmd):
     print(kali_first(), flush=True)
-    type_at(kali_sign(), cmd)
+    type_at(kali_sign(), cmd, human=True)
 
 
 def print_banner():
@@ -2177,8 +2279,8 @@ def download_progress(total, seconds, total_label=None):
     steps = 44
     delay = seconds / steps
     clear = '\033[K' if TTY else '        '
-    for i in range(1, steps + 1):
-        p = i / steps
+    seq = [i / steps for i in range(1, steps)] + [0.98] * 9 + [1.0]
+    for p in seq:
         text = f'{blue("[*]")} Downloaded {total * p:.2f} MiB of {label} ({p * 100:.1f}%)'
         sys.stdout.write('\r' + text + clear)
         sys.stdout.flush()
@@ -2211,64 +2313,222 @@ def cmd_target(rest):
 
 
 def cmd_recon():
-    print(f'Starting GhostRecon 2.4.1 ( https://nullpoint.sh/ghostrecon ) at {now_date()} {tz_name()}')
-    wait(0.43)
-    print(f'Scan report for {STATE["ip"]} ({STATE["host"]})')
-    print('Host is up (0.011s latency).')
-    wait(0.09)
-    print('Not shown: 65530 filtered tcp ports (no-response)')
+    ip = STATE['ip']
+    host = STATE['host']
+    rng = random.Random(hash_str('recon:' + ip + ':' + day_key()))
+    lat = f'{0.028 + rng.random() * 0.05:.3f}'
+    mac = rand_mac(rng)
+    scan_secs = f'{31 + rng.random() * 19:.2f}'
+    print(dim('[proxychains] config file found: /etc/proxychains4.conf'))
+    wait(0.14 + random.random() * 0.16)
+    print(dim('[proxychains] preloading /usr/lib/x86_64-linux-gnu/libproxychains.so.4'))
+    print(dim('[proxychains] DLL init: proxychains-ng 4.17'))
+    wait(0.24 + random.random() * 0.26)
+    print(dim(f'[proxychains] Strict chain  ...  127.0.0.1:9050  ...  {PROXY_CHAIN[0]["ip"]}:443  ...  OK'))
+    wait(0.48 + random.random() * 0.52)
+    print(blue('[*]') + f' egress: tun0 {TUN_IP}/24  wg0 {WG_IP}/32  eth0 {LOCAL_IP}/24')
+    wait(0.16 + random.random() * 0.14)
+    print(blue('[*]') + f' route: {TUN_IP} -> ' + ' -> '.join(f'{h["ip"]} ({h["cc"]})' for h in PROXY_CHAIN) + f' -> {ip}')
+    wait(0.62 + random.random() * 0.7)
+    scripted(f'proxychains4 -q nmap -sS -sV -O -p- --min-rate 1500 {ip}')
+    wait(0.38 + random.random() * 0.42)
+    print(f'Starting Nmap 7.95 ( https://nmap.org ) at {now_date()} {tz_name()}')
+    wait(0.5 + random.random() * 0.6)
+    print(blue('[ * ]') + f' 8.31% done; ETC: {now_time()} (0:00:24 remaining)')
+    wait(0.7 + random.random() * 0.9)
+    print(yellow('[!]') + f' connection to {ip}:25 timed out, retrying in 2s ...')
+    wait(1.65 + random.random() * 0.9)
+    print(blue('[ * ]') + f' 47.62% done; ETC: {now_time()} (0:00:13 remaining)')
+    wait(0.62 + random.random() * 0.8)
+    print(yellow('[!]') + f' Warning: rate limit detected on {ip}:443, throttling to 750 pkt/s')
+    wait(0.54 + random.random() * 0.62)
+    print(blue('[ * ]') + ' 96.15% done; ETC: 0:00:02 (0:00:01 remaining)')
+    wait(0.78 + random.random() * 0.9)
+    print(f'Completed SYN Stealth Scan at {now_time()}, {scan_secs}s elapsed (65535 total ports)')
+    wait(0.24 + random.random() * 0.32)
+    print(f'Initiating Service scan at {now_time()}')
+    wait(0.9 + random.random() * 0.8)
+    print()
+    print(f'Nmap scan report for {host} ({ip})')
+    print(f'Host is up ({lat}s latency).')
+    wait(0.18 + random.random() * 0.22)
+    print('Not shown: 65528 filtered tcp ports (no-response)')
     print(white('PORT      STATE SERVICE     VERSION'))
     ports = [
         ('22/tcp', 'open', 'ssh', 'OpenSSH 8.9p1 Ubuntu 3ubuntu0.6 (Ubuntu Linux; protocol 2.0)'),
         ('25/tcp', 'open', 'smtp', 'Postfix smtpd'),
-        ('80/tcp', 'open', 'http', 'Apache httpd 2.4.52 ((Ubuntu))'),
-        ('443/tcp', 'open', 'ssl/http', 'Apache httpd 2.4.52 ((Ubuntu))'),
+        ('80/tcp', 'open', 'http', 'nginx 1.18.0 (Ubuntu)'),
+        ('443/tcp', 'open', 'ssl/http', 'nginx 1.18.0 (Ubuntu)'),
         ('3306/tcp', 'open', 'mysql', 'MySQL 8.0.35'),
         ('8080/tcp', 'open', 'http-proxy', 'Squid 5.7'),
     ]
     for port, st, svc, ver in ports:
         print(f'{port:<10}{st:<6}{svc:<12}{ver}')
-        wait(0.15 + random.random() * 0.19)
-    print('MAC Address: 00:0C:29:7F:A3:1C (VMware)')
-    wait(0.14)
+        wait(0.18 + random.random() * 0.42)
+        if port == '443/tcp':
+            wait(0.42 + random.random() * 0.6)
+            print(yellow('[!]') + f' Warning: {ip}:443 returned incomplete header, retrying in 2s')
+            wait(1.3 + random.random() * 0.7)
+    wait(0.36 + random.random() * 0.48)
+    print(f'MAC Address: {mac}')
+    wait(0.22 + random.random() * 0.26)
     print('Device type: general purpose')
-    print('Running: Linux 5.X')
-    print('OS CPE: cpe:/o:linux:linux_kernel:5')
-    print('OS details: Linux 5.4 - 5.15')
-    print('Network Distance: 1 hop')
+    print('Running: Linux 4.X|5.X')
+    print('OS CPE: cpe:/o:linux:linux_kernel:4 cpe:/o:linux:linux_kernel:5')
+    wait(0.16 + random.random() * 0.22)
+    print('OS details: Linux 4.15 - 5.15')
+    print('Network Distance: 5 hops')
     print('Service Info: OS: Linux; CPE: cpe:/o:linux:linux_kernel')
+    wait(0.42 + random.random() * 0.48)
+    print(yellow('[!]') + ' OSScan results may be unreliable because we could not find at least 1 open and 1 closed port')
+    wait(0.32 + random.random() * 0.3)
+    print('Service detection performed. Please report any incorrect results at https://nmap.org/submit/ .')
     print()
-    wait(0.26)
-    print(f'GhostRecon done: 1 IP address (1 host up) scanned in {13.4 + random.random() * 2.2:.2f} seconds')
-    wait(0.3)
+    wait(0.52 + random.random() * 0.7)
+    print(white(f'traceroute to {ip} ({ip}), 30 hops max, 60 byte packets'))
+    hops = [
+        ' 1  _gateway (10.8.0.1)  0.842 ms  0.791 ms  0.770 ms',
+        ' 2  edge-ams1.m247.net (185.244.25.1) [Amsterdam, NL - AS9009 M247]  12.41 ms  12.38 ms  12.44 ms',
+        f' 3  {PROXY_CHAIN[1]["rdns"]} ({PROXY_CHAIN[1]["ip"]}) [{PROXY_CHAIN[1]["city"]}, {PROXY_CHAIN[1]["cc"]} - {PROXY_CHAIN[1]["asn"]}]  18.27 ms  18.31 ms  18.22 ms',
+        f' 4  {PROXY_CHAIN[2]["rdns"]} ({PROXY_CHAIN[2]["ip"]}) [{PROXY_CHAIN[2]["city"]}, {PROXY_CHAIN[2]["cc"]} - {PROXY_CHAIN[2]["asn"]}]  24.86 ms  24.71 ms  24.90 ms',
+        f' 5  {PROXY_CHAIN[3]["rdns"]} ({PROXY_CHAIN[3]["ip"]}) [{PROXY_CHAIN[3]["city"]}, {PROXY_CHAIN[3]["cc"]} - {PROXY_CHAIN[3]["asn"]}]  27.42 ms  27.38 ms  27.51 ms',
+        ' 6  * * *',
+        f' 7  {host} ({ip})  41.22 ms  41.08 ms  40.97 ms',
+    ]
+    for h in hops:
+        print(dim(h))
+        wait(0.13 + random.random() * 0.32)
+    wait(0.48 + random.random() * 0.62)
+    print(f'Nmap done: 1 IP address (1 host up) scanned in {scan_secs} seconds')
+    print()
+    wait(0.38 + random.random() * 0.3)
+
+
+def cmd_install(rest):
+    raw = rest.split()
+    if raw and raw[0].lower() in ('install', 'add'):
+        raw = raw[1:]
+    wanted = [w.lower() for w in raw if not w.startswith('-')]
+    list_ = wanted or APT_DEFAULT
+    pkgs = []
+    missing = []
+    for name in list_:
+        if name in APT_PKGS:
+            if name not in pkgs:
+                pkgs.append(name)
+        else:
+            missing.append(name)
+    scripted('sudo apt-get install -y ' + ' '.join(list_))
+    print('Reading package lists... Done')
+    wait(0.22 + random.random() * 0.26)
+    print('Building dependency tree... Done')
+    print('Reading state information... Done')
+    wait(0.18 + random.random() * 0.22)
+    for name in missing:
+        print(red(f'E: Unable to locate package {name}'))
+        wait(0.12 + random.random() * 0.12)
+    if not pkgs:
+        return
+    print('The following NEW packages will be installed:')
+    print('  ' + ' '.join(pkgs))
+    total_kb = 0.0
+    for p in pkgs:
+        size = APT_PKGS[p][1]
+        val = float(size.split()[0].replace(',', ''))
+        total_kb += val * 1024 if 'MB' in size else val
+    total_str = f'{total_kb / 1024:.1f} MB' if total_kb > 1024 else f'{round(total_kb)} kB'
+    print(f'0 upgraded, {len(pkgs)} newly installed, 0 to remove and 412 not upgraded.')
+    print(f'Need to get {total_str} of archives.')
+    print(f'After this operation, {total_kb / 1024 * 3.1:.0f} MB of additional disk space will be used.')
+    wait(0.42 + random.random() * 0.42)
+    for n, p in enumerate(pkgs, 1):
+        ver, size = APT_PKGS[p]
+        print(f'Get:{n} http://kali.download/kali kali-rolling/main amd64 {p} amd64 {ver} [{size}]')
+        wait(0.14 + random.random() * 0.3)
+        if p == 'metasploit-framework':
+            print(yellow('[!]') + f' Warning: {p} is large, download may stall at 98%')
+            wait(0.52 + random.random() * 0.4)
+    secs = max(4, round(len(pkgs) * 1.7))
+    print(f'Fetched {total_str} in {secs}s ({total_kb / 1024 / secs:.1f} MB/s)')
+    wait(0.36 + random.random() * 0.32)
+    print('Reading changelogs... Done')
+    print('(Reading database ... 393412 files and directories currently installed.)')
+    wait(0.36 + random.random() * 0.38)
+    for p in pkgs:
+        ver = APT_PKGS[p][0]
+        print(f'Selecting previously unselected package {p}.')
+        wait(0.09 + random.random() * 0.12)
+        print(f'Preparing to unpack .../{p}_{ver}_amd64.deb ...')
+        wait(0.09 + random.random() * 0.14)
+        print(f'Unpacking {p} ({ver}) ...')
+        wait(0.18 + random.random() * 0.26)
+        print(f'Setting up {p} ({ver}) ...')
+        wait(0.16 + random.random() * 0.26)
+        if p == 'nmap':
+            print(dim('update-alternatives: using /usr/bin/ncat to provide /usr/bin/nc (nc) in auto mode'))
+        if p == 'metasploit-framework':
+            print(dim('update-alternatives: using /usr/bin/msfconsole to provide /usr/bin/msfconsole (msfconsole) in auto mode'))
+    print('Processing triggers for man-db (2.12.0-1) ...')
+    wait(0.26 + random.random() * 0.28)
+    print('Processing triggers for kali-menu (2026.3.1) ...')
+    wait(0.22 + random.random() * 0.24)
+    print(green('[+]') + f' installed: {", ".join(pkgs)}')
+    print(dim('note: this is a simulation, no packages were installed'))
+    print()
 
 
 def cmd_breach():
     ip = STATE['ip']
     host = STATE['host']
-    scripted(f'sqlhammer -u "http://{ip}/login.php" --data "user=admin&pass=test" --dbs')
+    rng = random.Random(hash_str('breach:' + ip + ':' + day_key()))
+    b1 = bcrypt_hash(rng)
+    b2 = bcrypt_hash(rng)
+    a1 = argon_hash(rng)
+    tok1 = rand_chars(rng, '0123456789abcdef', 64)
+    tok2 = rand_chars(rng, '0123456789abcdef', 64)
+    sess_port = 48000 + int(rng.random() * 10000)
+
+    def ascii_table(headers, rows):
+        widths = [max(len(str(h)), *(len(str(r[i])) for r in rows)) for i, h in enumerate(headers)]
+        sep = '+' + '+'.join('-' * (w + 2) for w in widths) + '+'
+        fmt = lambda r: '| ' + ' | '.join(str(c).ljust(widths[i]) for i, c in enumerate(r)) + ' |'
+        return [sep, fmt(headers), sep] + [fmt(r) for r in rows] + [sep]
+
+    scripted(f'proxychains4 -q sqlmap -u "http://{ip}/login.php" --data "user=admin&pass=test" --dbs --batch --level=3 --risk=2')
     print()
-    wait(0.16)
-    print(cyan('[ SqlHammer 0.9.8 ]') + ' web database exploitation toolkit')
+    print(cyan('        ___'))
+    print(cyan('       __H__'))
+    print(cyan(' ___ ___[)]_____ ___ ___  {1.9.2#stable}'))
+    print(cyan("|_ -| . [,]     | .'| . |"))
+    print(cyan('|___|_  ["]_|_|_|__,|  _|'))
+    print(cyan('      |_|V...       |_|   https://sqlmap.org'))
+    wait(0.26 + random.random() * 0.3)
+    print(dim('[!] legal disclaimer: Usage of sqlmap for attacking targets without prior mutual consent is illegal.'))
+    wait(0.24 + random.random() * 0.26)
     print(green('[*]') + f' starting @ {now_time()} /{date_slash()}/')
-    wait(0.3)
+    wait(0.38 + random.random() * 0.42)
 
     def slog(level, text, ms=0.15):
         if level == 'INFO':
-            tag = green('[INFO]')
+            tag = green('INFO')
         elif level == 'WARNING':
-            tag = yellow('[WARNING]')
+            tag = yellow('WARNING')
         else:
-            tag = red('[CRITICAL]')
-        print(f'[{now_time()}] {tag} {text}')
-        wait(ms + random.random() * 0.09)
+            tag = red('CRITICAL')
+        print(f'[{now_time_ms()}] [{tag}] {text}')
+        wait(ms + random.random() * 0.19)
 
     slog('INFO', 'testing connection to the target URL')
     slog('INFO', "testing if POST parameter 'user' is dynamic")
-    slog('WARNING', "POST parameter 'user' does not appear to be dynamic", 0.2)
-    slog('INFO', "POST parameter 'user' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 0.25)
+    slog('WARNING', "POST parameter 'user' does not appear to be dynamic", 0.22)
+    print(yellow('[!]') + ' connection timed out, retrying in 2s ...')
+    wait(1.7 + random.random() * 0.6)
+    slog('INFO', "POST parameter 'user' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 0.3)
     slog('INFO', "testing if POST parameter 'pass' is dynamic")
-    slog('INFO', "POST parameter 'pass' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 0.26)
+    slog('INFO', "POST parameter 'pass' appears to be 'MySQL >= 5.0.12 AND time-based blind' injectable", 0.28)
+    slog('INFO', 'checking if the injection point on POST parameter is a false positive')
+    print(yellow('[!]') + ' Warning: rate limit detected by WAF (HTTP 429), backing off 2s')
+    wait(1.5 + random.random() * 0.5)
     print('injectable parameters: 2')
     print('---')
     print('Parameter: user (POST)')
@@ -2280,136 +2540,209 @@ def cmd_breach():
     print('    Title: MySQL >= 5.0.12 AND time-based blind (query SLEEP)')
     print("    Payload: user=admin' AND (SELECT 5137 FROM (SELECT(SLEEP(5)))kXmR)-- bYpN&pass=test")
     print('---')
-    wait(0.33)
+    wait(0.36 + random.random() * 0.38)
     slog('INFO', 'the back-end DBMS is MySQL', 0.17)
     print('web server operating system: Linux Ubuntu 22.04 (jammy)')
-    print('web application technology: Apache 2.4.52, PHP 8.1.2')
+    print('web application technology: nginx 1.18.0, PHP 8.1.2')
     print('back-end DBMS: MySQL >= 8.0.35')
+    wait(0.24 + random.random() * 0.28)
     slog('INFO', 'fetching database names', 0.3)
     print('available databases [5]:')
     for db in ['information_schema', 'mysql', 'performance_schema', 'sys']:
         print(green('[*]') + f' {db}')
     print(green('[*]') + ' ' + bold('nexus_prod'))
-    wait(0.28)
-    slog('INFO', "fetched data logged to text files under '/root/.local/share/sqlhammer/output/10.10.14.23'", 0.21)
+    wait(0.42 + random.random() * 0.42)
+    slog('INFO', "fetching tables for database 'nexus_prod'", 0.26)
+    print('Database: nexus_prod')
+    print('[7 tables]')
+    for name in ['api_tokens', 'orders', 'payments', 'sessions', 'users', 'audit_log', 'schema_migrations']:
+        print(f'| {name:<17} |')
+    wait(0.42 + random.random() * 0.42)
+    slog('INFO', "fetching columns for table 'users' in database 'nexus_prod'", 0.26)
+    print('Database: nexus_prod')
+    print('Table: users')
+    print('[3 entries]')
+    for line_ in ascii_table(['id', 'username', 'password_hash', 'role'], [
+        (1, 'admin', b1, 'administrator'),
+        (7, 'deploy', a1, 'operator'),
+        (12, 'backup', b2, 'service'),
+    ]):
+        print(line_)
+        wait(0.07 + random.random() * 0.09)
+    wait(0.48 + random.random() * 0.46)
+    slog('INFO', "fetching columns for table 'sessions' in database 'nexus_prod'", 0.24)
+    print('Database: nexus_prod')
+    print('Table: sessions')
+    print('[2 entries]')
+    for line_ in ascii_table(['id', 'user_id', 'session_token', 'ip_addr', 'expires_at'], [
+        (4181, 1, tok1, '10.10.14.88', '2027-01-07 09:14:22'),
+        (4196, 7, tok2, '10.10.14.31', '2027-01-07 11:02:47'),
+    ]):
+        print(line_)
+        wait(0.07 + random.random() * 0.09)
+    wait(0.46 + random.random() * 0.42)
+    slog('INFO', "fetching columns for table 'orders' in database 'nexus_prod'", 0.24)
+    print('Database: nexus_prod')
+    print('Table: orders')
+    print('[4 entries]')
+    for line_ in ascii_table(['order_id', 'user_id', 'item', 'total_usd', 'status', 'created_at'], [
+        ('ORD-88214', 1, 'Nexus Pro Annual', '1188.00', 'paid', '2026-12-19 14:22:08'),
+        ('ORD-88219', 7, 'Nexus API Tier 3', '540.00', 'paid', '2026-12-20 08:41:55'),
+        ('ORD-88226', 12, 'Nexus Backup Addon', '96.00', 'pending', '2026-12-22 17:03:19'),
+        ('ORD-88231', 1, 'Nexus Pro Monthly', '99.00', 'refunded', '2026-12-23 21:16:40'),
+    ]):
+        print(line_)
+        wait(0.07 + random.random() * 0.09)
+    wait(0.52 + random.random() * 0.48)
+    slog('WARNING', 'unable to flush output buffer, retrying in 2s', 1.8)
+    slog('INFO', f"fetched data logged to text files under '/root/.local/share/sqlmap/output/{ip}'", 0.26)
     print()
     print(green('[*]') + f' ending @ {now_time()} /{date_slash()}/')
     print()
-    wait(0.62)
+    wait(0.68 + random.random() * 0.52)
 
-    scripted(f'keyhydra -l admin -P /usr/share/wordlists/rockyou.txt -t 4 ssh://{ip}')
-    print(cyan('KeyHydra 4.2') + ' - parallel login auditor')
-    wait(0.18)
-    print(f'[INFO] target   ssh://{ip}:22  OpenSSH 8.9p1 Ubuntu 3ubuntu0.6')
-    print('[INFO] login    admin')
-    print('[INFO] wordlist /usr/share/wordlists/rockyou.txt (14344399 candidates)')
-    print('[INFO] threads  4, max tasks per server 4')
-    wait(0.19)
-    print(f'[INFO] attacking ssh://{ip}:22/')
-    wait(1.5 + random.random() * 0.7)
-    print(green('[22][ssh]') + f' host: {ip}   login: ' + bold('admin') + '   password: ' + bold('N3xus@2026!'))
-    wait(0.56)
-    print(green('[RESULT]') + ' 1 valid credential found in 00:00:14 (14344399 candidates)')
-    print(f'[INFO] session log saved to /root/.keyhydra/session_{stamp_compact()}.log')
+    scripted(f'hydra -V -l admin -P /usr/share/wordlists/rockyou.txt -t 4 -o /root/.hydra/ssh.log ssh://{ip}')
+    print(cyan('Hydra v9.5 (c) 2023 by van Hauser/THC & David Maciejak - Please do not use in military or secret service organizations, or for illegal purposes (this is non-binding, these *** ignore laws and ethics anyway).'))
     print()
-    wait(0.65)
+    wait(0.26 + random.random() * 0.32)
+    print(f'Hydra (https://github.com/vanhauser-thc/thc-hydra) starting at {now_date()}:{now_time()[6:]}')
+    print(yellow('[WARNING] Restorefile (you have 10 seconds to abort... (use option -I to skip waiting)) from a previous session found, to prevent overwriting, ./hydra.restore'))
+    wait(1.3 + random.random() * 0.7)
+    print('[DATA] max 4 tasks per 1 server, overall 4 tasks, 14344399 login tries (l:1/p:14344399), ~3586100 tries per task')
+    print(f'[DATA] attacking ssh://{ip}:22/')
+    wait(0.52 + random.random() * 0.48)
+    attempts = ['123456', 'password', 'admin123', 'qwerty', 'letmein', 'nexus2025', 'Welcome1', 'admin@123']
+    n = 0
+    for pw in attempts:
+        n += 8 + int(rng.random() * 35)
+        print(dim(f'[ATTEMPT] target {ip} - login: "admin" - pass: "{pw}" - {n} of 14344399'))
+        wait(0.16 + random.random() * 0.26)
+        if pw == 'qwerty':
+            print(yellow('[STATUS] 124.00 tries/min, 124 tries in 00:01h, 14344275 to do in 1927:08h, 4 active'))
+            wait(0.62 + random.random() * 0.52)
+        if pw == 'letmein':
+            print(red(f'[ERROR] could not connect to {ip}:22 - Connection refused, retrying in 2s'))
+            wait(1.7 + random.random() * 0.6)
+    print(yellow('[STATUS] 612.00 tries/min, 612 tries in 00:02h, 14343787 to do in 390:37h, 4 active'))
+    wait(0.82 + random.random() * 0.72)
+    print(green('[22][ssh]') + f' host: {ip}   login: ' + bold('admin') + '   password: ' + bold('N3xus@2026!'))
+    wait(0.62 + random.random() * 0.52)
+    print(green('1 of 1 target successfully completed, 1 valid password found'))
+    print(f'Hydra (https://github.com/vanhauser-thc/thc-hydra) finished at {now_date()}')
+    print('[INFO] session log saved to /root/.hydra/ssh.log')
+    print()
+    wait(0.72 + random.random() * 0.56)
 
-    scripted('shellforge -q')
-    print(cyan('shellforge 6.4.2') + ' - exploitation framework (nullpoint labs)')
-    wait(0.22)
-    sf = red('sforge exploit(linux/http/nexus_upload_rce) >') + ' '
-    print(red('sforge >') + ' use exploit/linux/http/nexus_upload_rce')
-    wait(0.18)
-    print(blue('[*]') + ' No payload configured, defaulting to cmd/unix/python/session/reverse_tcp')
-    wait(0.16)
+    scripted('msfconsole -q')
+    print(cyan('       =[ metasploit v6.4.57-dev                          ]'))
+    print(cyan('+ -- --=[ 2503 exploits - 1289 auxiliary - 432 post       ]'))
+    print(cyan('+ -- --=[ 1461 payloads - 47 encoders - 11 nops           ]'))
+    print(cyan('+ -- --=[ 9 evasion                                       ]'))
+    print()
+    wait(0.52 + random.random() * 0.48)
+    msf = cyan('msf6 >') + ' '
+    sf = cyan('msf6 exploit(linux/http/nexus_upload_rce) >') + ' '
+    print(msf + 'use exploit/linux/http/nexus_upload_rce')
+    wait(0.32 + random.random() * 0.26)
+    print(blue('[*]') + ' No payload configured, defaulting to cmd/unix/python/meterpreter/reverse_tcp')
+    wait(0.22 + random.random() * 0.24)
     print(sf + f'set RHOSTS {ip}')
     print(f'RHOSTS => {ip}')
-    wait(0.13)
+    wait(0.18 + random.random() * 0.18)
     print(sf + 'set RPORT 8080')
     print('RPORT => 8080')
-    wait(0.13)
-    print(sf + f'set LHOST {LOCAL_IP}')
-    print(f'LHOST => {LOCAL_IP}')
-    wait(0.13)
+    wait(0.18 + random.random() * 0.18)
+    print(sf + f'set LHOST {TUN_IP}')
+    print(f'LHOST => {TUN_IP}')
+    wait(0.18 + random.random() * 0.18)
     print(sf + 'set LPORT 4444')
     print('LPORT => 4444')
-    wait(0.23)
+    wait(0.24 + random.random() * 0.22)
     print(sf + 'check')
     print()
-    wait(0.72)
+    wait(0.78 + random.random() * 0.68)
     print(blue('[*]') + f' {ip}:8080 - checking target ...')
-    wait(0.82)
-    print(green('[+]') + ' The target appears to be vulnerable. Version 4.2.1 detected.')
-    wait(0.43)
+    wait(0.92 + random.random() * 0.82)
+    print(green('[+]') + ' The target appears to be vulnerable. Nexus Upload 4.2.1 detected.')
+    wait(0.46 + random.random() * 0.42)
     print(sf + 'exploit')
-    print()
-    wait(0.52)
-    print(blue('[*]') + f' Started reverse TCP handler on {LOCAL_IP}:4444')
-    wait(0.38)
+    wait(0.28 + random.random() * 0.22)
+    print(yellow('[!]') + ' Warning: LHOST is a VPN address (tun0), handler will bind on 10.8.0.14')
+    wait(0.34 + random.random() * 0.26)
+    print(blue('[*]') + f' Started reverse TCP handler on {TUN_IP}:4444')
+    wait(0.42 + random.random() * 0.32)
     print(blue('[*]') + ' Running automatic check ("set AutoCheck false" to disable)')
-    wait(0.48)
+    wait(0.48 + random.random() * 0.42)
     print(green('[+]') + ' The target is vulnerable.')
     print(blue('[*]') + ' Uploading payload to /uploads/tmp_8f3a2c.jsp ...')
-    wait(0.68)
+    wait(0.68 + random.random() * 0.52)
+    print(yellow('[!]') + f' connection timed out on {ip}:8080, retrying in 2s ...')
+    wait(1.7 + random.random() * 0.7)
     print(blue('[*]') + ' Triggering payload...')
-    wait(0.54)
+    wait(0.54 + random.random() * 0.44)
     print(blue('[*]') + f' Sending stage (24772 bytes) to {ip}')
-    wait(0.82)
-    print(blue('[*]') + f' Session 1 opened ({LOCAL_IP}:4444 -> {ip}:53124) at {now_date()} {tz_name()}')
+    wait(0.82 + random.random() * 0.54)
+    print(blue('[*]') + f' Meterpreter session 1 opened ({TUN_IP}:4444 -> {ip}:{sess_port}) at {now_date()}:{now_time()[6:]} {tz_offset()}')
     STATE['pwned'] = True
     print()
-    wait(0.38)
+    wait(0.42 + random.random() * 0.32)
 
-    sp = red('session(1) >') + ' '
-    type_at(sp, 'getuid')
+    mp = red('meterpreter >') + ' '
+    type_at(mp, 'getuid')
+    print('Server username: www-data')
+    wait(0.32 + random.random() * 0.26)
+    type_at(mp, 'getsystem')
+    print('...got system via technique 1 (Named Pipe Impersonation (In Memory/Admin)).')
+    wait(0.36 + random.random() * 0.28)
+    type_at(mp, 'getuid')
     print('Server username: root')
-    wait(0.28)
-    type_at(sp, 'sysinfo')
+    wait(0.28 + random.random() * 0.22)
+    type_at(mp, 'sysinfo')
     print(f'Computer        : {host}')
     print('OS              : Ubuntu 22.04 (Linux 5.15.0-91-generic)')
     print('Architecture    : x64')
     print('Language        : en_US')
     print('Domain          : WORKGROUP')
     print('Logged On Users : 3')
-    print('Agent           : python/linux')
-    wait(0.34)
-    type_at(sp, 'hashdump')
-    print('root:$6$tK9xQ2mR$Yb8xQ2vN5cJ7wK1pD4sA6fG9hM3zC0eR7uT2iO5pL8kF1nX:0:0:root:/root:/bin/bash')
-    print('nexus:$6$pW4mR7vT$9cK2xL5nQ8wJ3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD:1000:1000:Nexus Admin:/home/nexus:/bin/bash')
-    print('www-data:$6$zL2cV8nB$3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD4wJ7fH6dA1sG:33:33:www-data:/var/www:/usr/sbin/nologin')
-    wait(0.52)
-    type_at(sp, 'download /srv/backup/nexus_prod_2026.sql.gz /root/loot/')
+    print('Meterpreter     : python/linux')
+    wait(0.36 + random.random() * 0.3)
+    type_at(mp, 'hashdump')
+    print('admin:$6$tK9xQ2mR$Yb8xQ2vN5cJ7wK1pD4sA6fG9hM3zC0eR7uT2iO5pL8kF1nX:1000:1000:admin:/home/admin:/bin/bash')
+    print('deploy:$6$pW4mR7vT$9cK2xL5nQ8wJ3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD:1001:1001:deploy:/home/deploy:/bin/bash')
+    print('backup:$6$zL2cV8nB$3fH6dA1sG4zB7vC0eM9uR2tY5iP8oN1kD4wJ7fH6dA1sG:1002:1002:backup:/home/backup:/usr/sbin/nologin')
+    wait(0.52 + random.random() * 0.42)
+    type_at(mp, 'download /srv/backup/nexus_prod_2026.sql.gz /root/loot/')
     print(blue('[*]') + ' Downloading: /srv/backup/nexus_prod_2026.sql.gz -> /root/loot/nexus_prod_2026.sql.gz')
     download_progress(LOOT_MIB, 4.6, '1.20 GiB')
     wait(0.2)
-    print(blue('[*]') + ' download   : /srv/backup/nexus_prod_2026.sql.gz -> /root/loot/nexus_prod_2026.sql.gz')
+    print(green('[+]') + ' download   : /srv/backup/nexus_prod_2026.sql.gz -> /root/loot/nexus_prod_2026.sql.gz')
     print()
-    wait(0.32)
+    wait(0.36 + random.random() * 0.3)
 
-    type_at(sp, 'shell')
+    type_at(mp, 'shell')
     print('Process 48213 created.')
     print('Channel 1 created.')
-    wait(0.52)
+    wait(0.52 + random.random() * 0.36)
     print()
     print_banner()
     print(green('[+]') + f' root shell established on {host} ({ip})')
     print(green('[+]') + ' 1.20 GiB exfiltrated to /root/loot/nexus_prod_2026.sql.gz')
     print()
-    wait(0.65)
+    wait(0.68 + random.random() * 0.42)
 
     sh = green(f'root@{host}') + ':' + blue('~') + red('#') + ' '
     type_at(sh, 'id')
     print('uid=0(root) gid=0(root) groups=0(root)')
-    wait(0.38)
+    wait(0.38 + random.random() * 0.3)
     type_at(sh, 'exit')
-    wait(0.22)
-    type_at(sp, 'exit')
+    wait(0.24 + random.random() * 0.2)
+    type_at(mp, 'exit')
     print(blue('[*]') + ' Shutting down session 1 ...')
-    wait(0.36)
-    print(blue('[*]') + f' {ip} - Session 1 closed.  Reason: User exit')
-    wait(0.28)
+    wait(0.38 + random.random() * 0.26)
+    print(blue('[*]') + f' {ip} - Meterpreter session 1 closed.  Reason: User exit')
+    wait(0.3 + random.random() * 0.24)
     print(sf + 'exit')
-    wait(0.3)
+    wait(0.32 + random.random() * 0.26)
     print()
 
 
@@ -2441,6 +2774,8 @@ def cmd_wipe():
     print(green('[+]') + ' /root/loot                     removed' + (f' ({len(STATE["loot"]["items"])} files)' if STATE['loot'] else ' (1.20 GiB)'))
     STATE['loot'] = None
     wait(0.2)
+    print(yellow('[!]') + ' journald rotated /var/log/syslog during overwrite, retrying in 2s ...')
+    wait(1.5 + random.random() * 0.5)
     print(green('[+]') + ' shell history                  cleared')
     wait(0.22)
     print(bold('[blackout]') + f' 13 artifacts erased, 74.9 MB overwritten, 0 errors, {now_time()}')
@@ -2450,11 +2785,10 @@ def cmd_wipe():
 
 
 def cmd_demo():
-    scripted(f'ghostrecon -sV -O -p- --fast {STATE["ip"]}')
     cmd_recon()
-    wait(0.55)
+    wait(0.65 + random.random() * 0.55)
     cmd_breach()
-    wait(0.45)
+    wait(0.55 + random.random() * 0.45)
     cmd_wipe()
 
 
@@ -2463,6 +2797,7 @@ def cmd_status():
     wait(0.18)
     print(f'  target    {STATE["ip"]}  ({STATE["host"]})')
     print('  services  22, 25, 80, 443, 3306, 8080')
+    print(f'  tunnel    tun0 {TUN_IP} (wg0 {WG_IP}) -> {len(PROXY_CHAIN)} proxy hops (' + '/'.join(h['cc'] for h in PROXY_CHAIN) + ')')
     print('  vector    sqlhammer -> keyhydra -> shellforge')
     access = green('root (uid=0)') if STATE['pwned'] else dim('none')
     loot = '/root/loot/nexus_prod_2026.sql.gz   1.20 GiB' if STATE['pwned'] else dim('none')
@@ -2594,6 +2929,7 @@ def cmd_web(rest):
         print()
         return
     rng = random.Random(hash_str(domain))
+    srng = random.Random(hash_str('scan:' + domain + ':' + day_key()))
 
     def ri(a, b):
         return a + int(rng.random() * (b - a + 1))
@@ -2635,9 +2971,10 @@ def cmd_web(rest):
     print(f'    NS     {ns1}, {ns2}')
     print(f'    MX     mail.{domain} (10)')
     wait(0.28)
-    print(blue('[*]') + f' whois: registrar {registrar} | created {year}-{month}-{day} | expires {exp_year}-{month}-{day}')
+    print(f'[{now_time_ms()}] ' + blue('[*]') + f' whois: registrar {registrar} | created {year}-{month}-{day} | expires {exp_year}-{month}-{day}')
     wait(0.32)
-    print(blue('[*]') + f' fetching https://{domain}/ ...')
+    scripted(f'curl -sS -D - -o /dev/null --max-time 10 https://{domain}/')
+    print(f'[{now_time_ms()}] ' + blue('[*]') + f' fetching https://{domain}/ ...')
     wait(0.52)
     print('    HTTP/2 200 OK')
     print(f'    server: {server}')
@@ -2646,35 +2983,57 @@ def cmd_web(rest):
     wait(0.26)
     print(blue('[*]') + ' crawling: robots.txt (200), sitemap.xml (200), /login (200), /admin (302), /.git/config (403)')
     wait(0.28)
-    print(blue('[*]') + f' fingerprint: {server} | {powered} | MySQL | jQuery {jq}')
-    wait(0.42)
+    print(f'[{now_time_ms()}] ' + blue('[*]') + f' fingerprint: {server} | {powered} | MySQL | jQuery {jq}')
+    wait(0.42 + random.random() * 0.38)
     print()
-    print(blue('[*]') + ' vulnerability scan: 148 checks (sqli, xss, lfi, ssrf, upload, auth, headers)')
+    scripted(f'nuclei -u https://{domain} -severity critical,high,medium -stats -silent')
+    print(f'[{now_time_ms()}] ' + blue('[*]') + ' vulnerability scan: 148 checks (sqli, xss, lfi, ssrf, upload, auth, headers)')
     paths = ['/', '/login', '/search', '/profile', '/api/v1/users', '/upload', '/admin', '/download', '/api/fetch', '/backup/']
-    steps = 30
     clear = '\033[K' if TTY else '        '
-    for i in range(1, steps + 1):
-        p = i / steps
+    scan_start = time.time()
+    while True:
+        el = time.time() - scan_start
+        if el < 2.5:
+            p = (el / 2.5) * 0.98
+        elif el < 3.8:
+            p = 0.98 + math.sin(el * 12) * 0.001
+        else:
+            p = min(1.0, 0.98 + ((el - 3.8) / 0.32) * 0.02)
+        shown = 100 if p >= 1 else min(98, int(p * 100))
         filled = round(p * 20)
         bar = '█' * filled + '░' * (20 - filled)
         cur_path = paths[min(len(paths) - 1, int(p * len(paths)))]
-        text = f'{blue("[scan]")} {bar} {round(p * 100):3d}%  {cur_path}'
+        extra = ' rate limit, waiting...' if 2.5 <= el < 3.8 else ''
+        text = f'[{now_time_ms()}] [scan] {bar} {shown:3d}%  {cur_path}{extra}'
         sys.stdout.write('\r' + text + clear)
         sys.stdout.flush()
-        wait(2.9 / steps)
+        if p >= 1:
+            break
+        wait(0.07 + random.random() * 0.055)
     sys.stdout.write('\n')
     sys.stdout.flush()
-    wait(0.42)
+    wait(0.42 + random.random() * 0.38)
 
-    if random.random() >= 0.72:
+    noise_roll = srng.random()
+    if noise_roll < 0.5:
+        print(yellow('[!]') + f' connection timed out on {domain}/api/v1/users, retrying in 2s ...')
+        wait(1.7 + random.random() * 0.7)
+    print(yellow('[!]') + ' Warning: rate limit detected (HTTP 429), throttling to 8 req/s')
+    wait(0.7 + random.random() * 0.5)
+    print(dim(f'[{now_time_ms()}] [INFO] checked CVE-2021-44228 (Log4Shell) JNDI probe: no callback'))
+    print(dim(f'[{now_time_ms()}] [INFO] checked CVE-2023-44487 (HTTP/2 rapid reset): not vulnerable'))
+    wait(0.36 + random.random() * 0.32)
+
+    found = srng.random() < 0.72
+    if not found:
         print(blue('[i]') + ' scan complete: 0 exploitable findings')
-        wait(0.18)
+        wait(0.22 + random.random() * 0.2)
         print(yellow('[low]') + ' missing security headers (CSP, HSTS)')
         print(yellow('[low]') + f' server version disclosure: {server}')
-        wait(0.26)
+        wait(0.28 + random.random() * 0.24)
         print(blue('[i]') + ' no known exploit path, target appears hardened')
-        wait(0.24)
-        print(dim(f'try "web {domain}" again or pick another site'))
+        wait(0.26 + random.random() * 0.22)
+        print(dim(f'daily fingerprint {day_key()}: result repeats today and rotates after 00:00'))
         print()
         return
 
@@ -2709,34 +3068,41 @@ def cmd_web(rest):
             return yellow('[MED]')
         return cyan('[LOW]')
 
-    primary = random.choice(high_pool)
+    primary = srng.choice(high_pool)
     extras = []
     pool = list(extra_pool)
-    for _ in range(random.randint(0, 2)):
+    for _ in range(srng.randint(0, 2)):
         if not pool:
             break
-        extras.append(pool.pop(random.randrange(len(pool))))
+        extras.append(pool.pop(srng.randrange(len(pool))))
     vulns = [primary] + extras
     word = 'vulnerability' if len(vulns) == 1 else 'vulnerabilities'
     print(green('[+]') + f' {len(vulns)} {word} found')
     wait(0.22)
     for v in vulns:
-        print(f'  {sev_tag(v[0])} {v[1]:<34} {v[2]:<28} {v[3]}')
+        print(f'  [{now_time_ms()}] {sev_tag(v[0])} {v[1]:<34} {v[2]:<28} {v[3]}')
         wait(0.16 + random.random() * 0.14)
     wait(0.45)
     print()
-    print(blue('[*]') + f' auto-exploiting: {primary[1]} @ {primary[2]} ({primary[3]})')
-    wait(0.65)
-    print(blue('[*]') + ' sending payload ...')
-    wait(0.52)
-    print(blue('[*]') + ' verifying code execution ...')
-    wait(0.68)
+    print(f'[{now_time_ms()}] ' + blue('[*]') + f' auto-exploiting: {primary[1]} @ {primary[2]} ({primary[3]})')
+    wait(0.65 + random.random() * 0.52)
+    print(f'[{now_time_ms()}] ' + blue('[*]') + ' sending payload ...')
+    wait(0.56 + random.random() * 0.42)
+    print(yellow('[!]') + ' WAF returned 403 (rule 942100), retrying with tamper script space2comment')
+    wait(1.5 + random.random() * 0.7)
+    print(f'[{now_time_ms()}] ' + blue('[*]') + ' verifying code execution ...')
+    wait(0.68 + random.random() * 0.48)
+    print(blue('[*]') + f' Started reverse TCP handler on {TUN_IP}:4444')
+    wait(0.34 + random.random() * 0.3)
     print(green('[+]') + f' shell obtained: www-data@{domain} (/var/www/{slug})')
-    wait(0.38)
+    wait(0.38 + random.random() * 0.34)
+    print(blue('[*]') + f' Meterpreter session 1 opened ({TUN_IP}:4444 -> {ip}:{40000 + int(rng.random() * 19000)}) at {now_date()}:{now_time()[6:]}')
+    wait(0.36 + random.random() * 0.3)
     print(blue('[*]') + ' escalating privileges ...')
-    wait(0.62)
+    wait(0.62 + random.random() * 0.46)
     print(green('[+]') + ' root access confirmed (uid=0)')
-    wait(0.32)
+    wait(0.32 + random.random() * 0.28)
+
     loot_kind = {'games': 'exe', 'movies': 'movie', 'gov': 'gov'}.get(site['cat'], 'file')
     items = []
     if site['cat'] == 'games':
@@ -2791,11 +3157,12 @@ def cmd_web(rest):
 
 def print_help():
     print(dim('nullpoint toolkit - operator shortcuts'))
-    print('  ' + cyan('recon') + '              network scan of the target         ' + dim('(ghostrecon)'))
-    print('  ' + cyan('breach') + '             exploit chain                      ' + dim('(sqlhammer -> keyhydra -> shellforge)'))
-    print('  ' + cyan('web') + ' <domain>       fake hack a known site, random result ' + dim('(aliases: site, hack)'))
+    print('  ' + cyan('recon') + '              nmap scan with proxy chain and route     ' + dim('(ghostrecon)'))
+    print('  ' + cyan('breach') + '             sqlmap -> hydra -> msfconsole chain')
+    print('  ' + cyan('web') + ' <domain>       fake hack a known site, same day - same result ' + dim('(site, hack)'))
     print('  ' + cyan('loot') + '               list files from the last website hack')
     print('  ' + cyan('get') + ' <file>         download a loot file (empty exe, video, gov docs)')
+    print('  ' + cyan('install') + ' [pkg...]  fake apt-get install of real tools ' + dim('(apt, deps)'))
     print('  ' + cyan('wipe') + '               erase logs and history             ' + dim('(blackout)'))
     print('  ' + cyan('demo') + '               full operation: recon + breach + wipe')
     print('  ' + cyan('target') + ' [ip] [host] show or change the target')
@@ -2856,6 +3223,9 @@ def run_command(cmd):
     if c in ('status', 'opstat'):
         cmd_status()
         return True
+    if c in ('install', 'apt', 'apt-get', 'deps', 'pkg'):
+        cmd_install(rest)
+        return True
     if c in ('web', 'site', 'hack'):
         cmd_web(rest)
         return True
@@ -2893,10 +3263,10 @@ def main():
     if '-h' in args or '--help' in args:
         print('NULLPOINT - fake hacking toolkit (simulation only)')
         print('usage: nullpoint [--help] [--version]')
-        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, wipe, demo, status, clear, exit')
+        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, install [pkg...], wipe, demo, status, clear, exit')
         return
     if '--version' in args:
-        print('nullpoint 1.2')
+        print('nullpoint 1.3')
         return
     main_loop()
 

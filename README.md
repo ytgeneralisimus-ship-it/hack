@@ -12,15 +12,16 @@ NULLPOINT - это сборник фейковых хакерских утили
 
 ### Что внутри
 
-Один набор из семи фейковых утилит с реалистичными названиями и команда смены цели. Он работает в двух видах: как веб-терминал в стиле Kali Linux и как обычная консольная программа для Termux и ПК.
+Один набор из семи фейковых утилит с реалистичными названиями, команда смены цели и фейковая установка зависимостей. Он работает в двух видах: как веб-терминал в стиле Kali Linux и как обычная консольная программа для Termux и ПК.
 
-- ghostrecon - "сканер сети": показывает правдоподобный список открытых портов и сервисов цели
-- sqlhammer - "эксплуатация веб-приложения": имитирует SQL-инъекцию и получение списка баз данных
-- keyhydra - "подбор пароля": имитирует перебор SSH-пароля по словарю
-- shellforge - "фреймворк эксплуатации": имитирует получение root-сессии и скачивание файла
+- ghostrecon - "сканер сети": выводит результат в формате nmap (таблица портов с версиями сервисов, MAC-адрес, traceroute через 4 страны, proxychains и интерфейсы tun0/wg0)
+- sqlhammer - "эксплуатация веб-приложения": выводит в формате sqlmap таблицы users, sessions и orders с хешами вида `$2y$10$...` и `$argon2id$...`
+- keyhydra - "подбор пароля": имитирует перебор SSH-пароля в формате hydra (`[22][ssh] host: ... login: ... password: ...`, `[STATUS] 124.00 tries/min`)
+- shellforge - "фреймворк эксплуатации": имитирует msfconsole и Meterpreter: `Started reverse TCP handler on 10.8.0.14:4444`, `Meterpreter session 1 opened (...)`, getsystem, hashdump, download
 - blackout - "зачистка следов": имитирует уничтожение логов и очистку истории
-- opstat - "сводка операции": показывает состояние цели, доступа и следов
-- web (алиасы site, hack) - "взлом сайта" по домену: работает с большим каталогом известных сайтов (игровые и киностудии, госсайты разных стран, крупные сервисы, банки, магазины, соцсети), показывает выдуманные DNS, whois, сервер и технологии, случайно "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и выкладывает "добычу" в `/root/loot`
+- opstat - "сводка операции": показывает состояние цели, доступа, туннеля и следов
+- web (алиасы site, hack) - "взлом сайта" по домену: работает с большим каталогом известных сайтов (игровые и киностудии, госсайты разных стран, крупные сервисы, банки, магазины, соцсети), показывает выдуманные DNS, whois, сервер и технологии, "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и выкладывает "добычу" в `/root/loot`. Набор уязвимостей и исход фиксируются на день: повторный взлом в тот же день даёт то же самое, после 00:00 всё меняется
+- install (алиасы apt, apt-get, deps, pkg) - фейковая установка реальных инструментов (nmap, hydra, sqlmap, metasploit-framework, proxychains4, gobuster, ffuf, nuclei и другие) с правдоподобным выводом apt-get. Ничего не скачивается и не ставится
 - target - смена цели прямо в терминале, без правки файлов
 
 Ни одна из утилит ничего не делает с реальной системой. Это симуляция для зрителя.
@@ -72,11 +73,12 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 
 | Команда | Что делает |
 | --- | --- |
-| `recon` | запускает ghostrecon, скан текущей цели |
-| `breach` | запускает цепочку sqlhammer -> keyhydra -> shellforge |
+| `recon` | запускает ghostrecon, скан текущей цели в формате nmap |
+| `breach` | запускает цепочку sqlhammer -> keyhydra -> shellforge (sqlmap, hydra, msfconsole) |
 | `web <домен>` | фейковый взлом известного сайта, алиасы `site` и `hack` |
 | `loot` | показать файлы, "добытые" при последнем взломе сайта |
 | `get <файл>` | скачать файл из добычи (пустой exe, фильм, документ .gov) |
+| `install [пакеты]` | фейковая установка инструментов через apt-get, алиасы `apt`, `apt-get`, `deps`, `pkg`. Без аргументов ставит набор по умолчанию |
 | `wipe` | запускает blackout, зачистка следов |
 | `demo` | полный сценарий: recon + breach + wipe без ручного ввода |
 | `target [ip] [host]` | показать или сменить цель |
@@ -86,6 +88,29 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 | `exit` | выйти (в веб-версии перезагружает терминал) |
 
 В веб-терминале также работают `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`, `uname -a`, `date`, `ip a`, `history`, `cat notes.txt`. В консольной версии есть `whoami`, `id`, `pwd`, `hostname`.
+
+#### Правдоподобные детали
+
+- Вывод инструментов стилизован под настоящие: таблица портов nmap (`22/tcp open ssh OpenSSH 8.9p1`, `443/tcp open ssl/http nginx 1.18.0`, `Host is up (0.042s latency)`), ASCII-таблица sqlmap с хешами bcrypt и argon2id, строки hydra (`[STATUS] 124.00 tries/min`), msfconsole (`Started reverse TCP handler`, `Meterpreter session 1 opened`). Текст внутри этих выводов только на английском.
+- Шум и ошибки: `[!] connection to ... timed out, retrying in 2s`, `Warning: rate limit detected`, проверки `CVE-2021-44228` и `CVE-2023-44487`. Все они выдуманы.
+- Сетевая легенда: `tun0 10.8.0.14`, `wg0 10.66.0.14`, proxychains с цепочкой из 4 хопов (Нидерланды, Германия, Франция, Швеция), MAC-адреса с префиксами VMware, Cisco, Intel, Dell и HP. Цель живёт в приватном диапазоне `10.10.14.x`, атакующий - `10.10.14.5`.
+- Тайминги: задержки от 0.02 до 3 секунд, рваный вывод, прогресс-бар скана и загрузки залипает на 98% и потом резко идёт до 100%, таймстампы с миллисекундами `[15:08:12.441]`.
+- Ввод: команды печатаются с случайной скоростью, иногда с опечаткой и исправлением через backspace (`nmpa` -> `nmap`).
+- Интерфейс веб-версии: верхняя панель в стиле tmux (`CPU`, `RAM`, `NET`, `VPN`, `TARGET`, `PROXY`, мигающий `REC` и часы), цветовые уровни (серый лог, зелёный `[+]`, жёлтый `[!]`, красный `[-]`, синий `[*]`), боковая панель со списком найденных узлов и живым графиком трафика. На узком экране боковая панель скрывается.
+- Повторный взлом: уязвимости и исход `web` для домена считаются по домену и дате. В течение дня `web rockstargames.com` повторяет тот же набор уязвимостей, после 00:00 он меняется. В веб-версии и консоли наборы могут отличаться.
+
+#### Фейковая установка: install
+
+```
+install
+install nmap hydra sqlmap
+apt install metasploit-framework
+apt-get install nmap badpkg
+```
+
+Команда печатает правдоподобный вывод `apt-get`: `Reading package lists`, `Get:1 http://kali.download/...`, `Unpacking`, `Setting up`, триггеры. Неизвестный пакет даёт настоящую ошибку `E: Unable to locate package badpkg`. В конце всегда строка `note: this is a simulation, no packages were installed`.
+
+Поддерживаемые имена: `nmap`, `hydra`, `sqlmap`, `metasploit-framework`, `proxychains4`, `tor`, `gobuster`, `nikto`, `ffuf`, `whatweb`, `john`, `hashcat`, `masscan`, `tcpdump`, `traceroute`, `netcat-traditional`, `dnsutils`, `nuclei`, `exploitdb`, `seclists`, `wireshark-common`, `curl`, `git`, `python3-pip`. Без аргументов ставится набор из 12 основных инструментов. Никакие пакеты на самом деле не скачиваются и не устанавливаются.
 
 #### Смена цели: target
 
@@ -144,10 +169,11 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 
 1. Терминал показывает выдуманные A и AAAA записи, NS, MX и данные whois. Для `.gov` и год регистрации, и регистратор выглядят по-государственному.
 2. "Подключается" к сайту: показывает ответ HTTP 200, сервер, технологии, правдоподобный заголовок страницы и найденные пути.
-3. Запускает "скан уязвимостей" с прогресс-баром.
-4. Дальше случайно:
+3. Запускает "скан уязвимостей" с прогресс-баром, который залипает на 98% с `rate limit, waiting...`, и печатает проверки CVE и предупреждения.
+4. Дальше исход зависит от домена и даты:
    - примерно в 7 случаях из 10 "находит" от 1 до 3 уязвимостей, сразу "эксплуатирует" главную из них, получает "root" и собирает "добычу";
-   - в остальных случаях пишет, что эксплуатируемых уязвимостей нет и цель выглядит защищённой.
+   - в остальных случаях пишет, что эксплуатируемых уязвимостей нет и цель выглядит защищённой;
+   - при повторном запуске в тот же день уязвимости и исход те же, после 00:00 меняются.
 5. Если "взлом" удался, терминал показывает список файлов в `/root/loot`. Скачать файл можно командой `get <файл>` или кликом по имени файла в веб-версии. Что лежит в "добыче", зависит от сайта:
    - игровые студии: установщики игр вроде `GTA6_PC_Setup.exe`, `Half_Life_3_Setup.exe`, `Baldurs_Gate_4_Setup.exe` или `S_T_A_L_K_E_R_3_Setup.exe`. На деле это пустой файл размером 0 байт;
    - киностудии и стриминги: "фильмы" и сериалы вроде `Dune_Part_Three_2026_1080p.mp4`, `The_Backrooms_2026_1080p.mp4`, `Spirited_Away_4K_Remaster.mp4` или `House_of_the_Dragon_Season_3_4K.mp4`. При скачивании открывается Рикролл;
@@ -157,7 +183,7 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 
 Скачанные файлы в веб-версии сохраняет браузер. В консольной версии `get` кладёт их в `~/nullpoint-loot/`. Для фильмов консоль печатает ссылку на Рикролл.
 
-Профиль сайта (IP, регистратор, сервер, технологии) для одного домена всегда одинаковый, а результат скана случайный при каждом запуске: можно повторить `web rockstargames.com` и получить другой исход. Схема `http://` или `https://`, `www.` и путь после слэша отбрасываются автоматически. Поддомены известных сайтов тоже работают: `store.steampowered.com` попадёт в каталог как `steampowered.com`. Госсайты из зон `.gov`, `.gov.uk`, `.gov.au`, `.gov.in`, `.gov.ua`, `.gov.pl`, `.gov.br`, `.gov.cn`, `.gov.il`, `.go.jp`, `.go.kr`, `.gouv.fr`, `.gob.es`, `.bund.de`, `.admin.ch`, `.gv.at`, `.gov.ie`, `.gov.pt`, `.gov.gr`, `.gov.cz`, `.gov.ro`, `.go.id`, `.gov.vn`, `.govt.nz`, `.gov.sa`, `.gov.ng`, `.go.ke`, `.gub.uy`, `.mil` и других распознаются, даже если адреса нет в списке: для них выбирается набор файлов по стране. Если ввести ерунду вместо домена, терминал покажет подсказку.
+Профиль сайта (IP, регистратор, сервер, технологии) для одного домена всегда одинаковый. Результат скана и набор уязвимостей зависят от домена и текущей даты: повторный `web rockstargames.com` в тот же день показывает те же уязвимости и тот же исход, а после 00:00 они обновляются. Схема `http://` или `https://`, `www.` и путь после слэша отбрасываются автоматически. Поддомены известных сайтов тоже работают: `store.steampowered.com` попадёт в каталог как `steampowered.com`. Госсайты из зон `.gov`, `.gov.uk`, `.gov.au`, `.gov.in`, `.gov.ua`, `.gov.pl`, `.gov.br`, `.gov.cn`, `.gov.il`, `.go.jp`, `.go.kr`, `.gouv.fr`, `.gob.es`, `.bund.de`, `.admin.ch`, `.gv.at`, `.gov.ie`, `.gov.pt`, `.gov.gr`, `.gov.cz`, `.gov.ro`, `.go.id`, `.gov.vn`, `.govt.nz`, `.gov.sa`, `.gov.ng`, `.go.ke`, `.gub.uy`, `.mil` и других распознаются, даже если адреса нет в списке: для них выбирается набор файлов по стране. Если ввести ерунду вместо домена, терминал покажет подсказку.
 
 Важно: команда `web` не делает никаких реальных запросов и не проверяет, существуют ли сайты. Весь вывод строится по каталогу и случайным числам. Единственное обращение в интернет - переход по ссылке на Рикролл, и только когда вы сами нажмёте на неё или введёте `get` для фильма.
 
@@ -181,7 +207,7 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 
 - `index.html` - разметка веб-терминала
 - `style.css` - оформление веб-терминала
-- `app.js` - логика веб-терминала: загрузка, оболочка, утилиты, target, web, звук, ввод с телефона
+- `app.js` - логика веб-терминала: загрузка, оболочка, утилиты, target, web, install, верхняя панель, боковая панель с узлами и графиком трафика, звук, ввод с телефона
 - `nullpoint.py` - консольная версия для Termux и ПК
 - `install.sh` - установщик с определением платформы и автоскачиванием
 - `README.md` - этот файл
@@ -196,16 +222,22 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 - `DEFAULT_TARGET_HOST` - имя цели по умолчанию, `nexus-web01`
 - `LOCAL_IP` - адрес атакующего, `10.10.14.5`
 - `LOOT_MIB` - размер "выгруженного файла" в мебибайтах, `1228.8`
+- `TUN_IP`, `WG_IP` - адреса туннелей, `10.8.0.14` и `10.66.0.14`
+- `PROXY_CHAIN` - цепочка прокси-хопов (IP, страна, город, ASN)
+- `MAC_VENDORS` - префиксы MAC-адресов и производители
+- `APT_PKGS`, `APT_DEFAULT` - список пакетов для фейкового `install` и набор по умолчанию
 
 В начале `nullpoint.py`:
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - то же самое для консольной версии
+- `TUN_IP`, `WG_IP`, `PROXY_CHAIN`, `MAC_VENDORS`, `APT_PKGS`, `APT_DEFAULT` - те же константы
 
-Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe` и `cmdWeb`. Каталог сайтов для `web` и файлы добычи лежат в `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` и `GOV_FILES` в `app.js` и в `nullpoint.py`, ссылка на Рикролл - в `RICKROLL`. Списки уязвимостей находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. В `install.sh` можно поменять `REPO` на свой репозиторий.
+Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe`, `cmdWeb` и `cmdInstall` в `app.js` и в `cmd_recon`, `cmd_breach`, `cmd_wipe`, `cmd_web` и `cmd_install` в `nullpoint.py`. Каталог сайтов для `web` и файлы добычи лежат в `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` и `GOV_FILES` в `app.js` и в `nullpoint.py`, ссылка на Рикролл - в `RICKROLL`. Списки уязвимостей находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. Какой набор уязвимостей выпадет, решает `mulberry32(hashStr('scan:' + domain + ':' + dayKey()))` в `app.js` и `random.Random(hash_str('scan:' + domain + ':' + day_key()))` в `nullpoint.py`; если заменить `dayKey()` на константу, набор перестанет меняться по дням. В `install.sh` можно поменять `REPO` на свой репозиторий.
 
 ### Важно
 
 - Проект ничего не взламывает и не может навредить.
+- Вывод nmap, sqlmap, hydra, msfconsole и apt-get - это стилизация. Реальные инструменты не запускаются, пакеты не устанавливаются, хеши и пароли сгенерированы.
 - Команда `web` не отправляет запросов в интернет, даже если указан реальный сайт. Ссылка на Рикролл открывается только по вашему клику или после команды `get` для фильма.
 - Не выдавайте проект за настоящее средство атаки и не используйте, чтобы пугать людей.
 - Если показываете терминал другим, помните: цель, сайты и все данные придуманы.
@@ -218,15 +250,16 @@ The project is made for pranks, jokes, videos, streams and demos. Every scan, br
 
 ### What is inside
 
-One set of seven fake utilities with realistic names and a target command. It works in two forms: as a web terminal that looks like Kali Linux and as a plain console program for Termux and PC.
+One set of seven fake utilities with realistic names, a target command and a fake dependency installer. It works in two forms: as a web terminal that looks like Kali Linux and as a plain console program for Termux and PC.
 
-- ghostrecon - fake network scanner: shows a plausible list of open ports and services on the target
-- sqlhammer - fake web exploitation tool: imitates SQL injection and database discovery
-- keyhydra - fake password auditor: imitates SSH brute force with a wordlist
-- shellforge - fake exploitation framework: imitates a root session and a file download
+- ghostrecon - fake network scanner: prints nmap-style output (port table with service versions, MAC address, traceroute across 4 countries, proxychains and tun0/wg0 interfaces)
+- sqlhammer - fake web exploitation tool: prints sqlmap-style tables users, sessions and orders with `$2y$10$...` and `$argon2id$...` hashes
+- keyhydra - fake password auditor: imitates SSH brute force in hydra format (`[22][ssh] host: ... login: ... password: ...`, `[STATUS] 124.00 tries/min`)
+- shellforge - fake exploitation framework: imitates msfconsole and Meterpreter: `Started reverse TCP handler on 10.8.0.14:4444`, `Meterpreter session 1 opened (...)`, getsystem, hashdump, download
 - blackout - fake trace cleaner: imitates log shredding and history wipe
-- opstat - fake operation summary: shows the state of the target, access and traces
-- web (aliases site, hack) - fake website hack by domain: works with a large catalog of known sites (game and movie studios, government sites of many countries, big services, banks, shops, social networks), shows fictional DNS, whois, server and tech, randomly "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and lists the "loot" in `/root/loot`
+- opstat - fake operation summary: shows the state of the target, access, tunnel and traces
+- web (aliases site, hack) - fake website hack by domain: works with a large catalog of known sites (game and movie studios, government sites of many countries, big services, banks, shops, social networks), shows fictional DNS, whois, server and tech, "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and lists the "loot" in `/root/loot`. The vulnerability set and outcome are fixed per day: a repeat hack on the same day gives the same result, and after 00:00 it rotates
+- install (aliases apt, apt-get, deps, pkg) - fake install of real tools (nmap, hydra, sqlmap, metasploit-framework, proxychains4, gobuster, ffuf, nuclei and more) with plausible apt-get output. Nothing is downloaded or installed
 - target - change the target right in the terminal, no file edits needed
 
 None of the tools touch a real system. It is a simulation for the viewer.
@@ -278,11 +311,12 @@ The commands are the same in the web terminal and in `nullpoint.py`:
 
 | Command | Action |
 | --- | --- |
-| `recon` | run ghostrecon, scan the current target |
-| `breach` | run the chain sqlhammer -> keyhydra -> shellforge |
+| `recon` | run ghostrecon, scan the current target in nmap format |
+| `breach` | run the chain sqlhammer -> keyhydra -> shellforge (sqlmap, hydra, msfconsole) |
 | `web <domain>` | fake hack of a known website, aliases `site` and `hack` |
 | `loot` | list files from the last website hack |
 | `get <file>` | download a loot file (empty exe, movie, .gov document) |
+| `install [packages]` | fake tool install via apt-get, aliases `apt`, `apt-get`, `deps`, `pkg`. With no arguments installs the default set |
 | `wipe` | run blackout, erase traces |
 | `demo` | full scenario: recon + breach + wipe, hands off |
 | `target [ip] [host]` | show or change the target |
@@ -292,6 +326,29 @@ The commands are the same in the web terminal and in `nullpoint.py`:
 | `exit` | log out (reloads the terminal in the web version) |
 
 The web terminal also supports `ls`, `ls -la`, `pwd`, `whoami`, `id`, `hostname`, `uname -a`, `date`, `ip a`, `history`, `cat notes.txt`. The console version supports `whoami`, `id`, `pwd`, `hostname`.
+
+#### Realistic details
+
+- Tool output is styled after the real tools: nmap port table (`22/tcp open ssh OpenSSH 8.9p1`, `443/tcp open ssl/http nginx 1.18.0`, `Host is up (0.042s latency)`), sqlmap ASCII tables with bcrypt and argon2id hashes, hydra lines (`[STATUS] 124.00 tries/min`), msfconsole (`Started reverse TCP handler`, `Meterpreter session 1 opened`). Text inside these outputs is English only.
+- Noise and errors: `[!] connection to ... timed out, retrying in 2s`, `Warning: rate limit detected`, probes for `CVE-2021-44228` and `CVE-2023-44487`. All of them are fictional.
+- Network legend: `tun0 10.8.0.14`, `wg0 10.66.0.14`, proxychains with a 4-hop chain (Netherlands, Germany, France, Sweden), MAC addresses with VMware, Cisco, Intel, Dell and HP prefixes. The target lives in a private `10.10.14.x` range, the attacker is `10.10.14.5`.
+- Timings: delays from 0.02 to 3 seconds, bursty output, scan and download progress bars stall at 98% and then jump to 100%, timestamps with milliseconds `[15:08:12.441]`.
+- Input: commands are typed at random speed, sometimes with a typo fixed by backspace (`nmpa` -> `nmap`).
+- Web interface: a tmux-style top bar (`CPU`, `RAM`, `NET`, `VPN`, `TARGET`, `PROXY`, blinking `REC` and a clock), semantic colors (grey log, green `[+]`, yellow `[!]`, red `[-]`, blue `[*]`), a side panel with discovered nodes and a live traffic graph. On narrow screens the side panel hides.
+- Repeat hack: `web` vulnerability set and outcome are derived from the domain and the date. During one day `web rockstargames.com` repeats the same vulnerabilities, and after 00:00 they rotate. The web version and the console version may show different sets.
+
+#### Fake install: install
+
+```
+install
+install nmap hydra sqlmap
+apt install metasploit-framework
+apt-get install nmap badpkg
+```
+
+The command prints plausible `apt-get` output: `Reading package lists`, `Get:1 http://kali.download/...`, `Unpacking`, `Setting up`, triggers. An unknown package gives a real-looking error `E: Unable to locate package badpkg`. The last line is always `note: this is a simulation, no packages were installed`.
+
+Supported names: `nmap`, `hydra`, `sqlmap`, `metasploit-framework`, `proxychains4`, `tor`, `gobuster`, `nikto`, `ffuf`, `whatweb`, `john`, `hashcat`, `masscan`, `tcpdump`, `traceroute`, `netcat-traditional`, `dnsutils`, `nuclei`, `exploitdb`, `seclists`, `wireshark-common`, `curl`, `git`, `python3-pip`. With no arguments it installs a default set of 12 core tools. No packages are actually downloaded or installed.
 
 #### Changing the target: target
 
@@ -350,10 +407,11 @@ For a site from the catalog this happens:
 
 1. The terminal shows fictional A and AAAA records, NS, MX and whois data. For `.gov` the registration year and registrar look government-like too.
 2. It "connects" to the site: shows an HTTP 200 response, server, technologies, a plausible page title and discovered paths.
-3. It runs a "vulnerability scan" with a progress bar.
-4. Then the result is random:
+3. It runs a "vulnerability scan" with a progress bar that stalls at 98% with `rate limit, waiting...`, and prints CVE probes and warnings.
+4. The outcome depends on the domain and the date:
    - in about 7 runs out of 10 it "finds" 1 to 3 vulnerabilities, immediately "exploits" the main one, gets "root" and collects the "loot";
-   - otherwise it reports no exploitable vulnerabilities and says the target looks hardened.
+   - otherwise it reports no exploitable vulnerabilities and says the target looks hardened;
+   - a repeat run on the same day gives the same vulnerabilities and outcome, after 00:00 they rotate.
 5. If the "hack" succeeds, the terminal lists files in `/root/loot`. Download a file with `get <file>` or by clicking its name in the web version. The loot depends on the site:
    - game studios: game installers like `GTA6_PC_Setup.exe`, `Half_Life_3_Setup.exe`, `Baldurs_Gate_4_Setup.exe` or `S_T_A_L_K_E_R_3_Setup.exe`. In fact it is an empty file of 0 bytes;
    - movie studios and streaming services: "movies" and series like `Dune_Part_Three_2026_1080p.mp4`, `The_Backrooms_2026_1080p.mp4`, `Spirited_Away_4K_Remaster.mp4` or `House_of_the_Dragon_Season_3_4K.mp4`. Downloading one opens a Rickroll;
@@ -363,7 +421,7 @@ For a site from the catalog this happens:
 
 In the web version the browser saves downloaded files. In the console version `get` writes them to `~/nullpoint-loot/`. For movies the console prints a Rickroll link.
 
-The site profile (IP, registrar, server, tech) is always the same for one domain, but the scan result is random on every run: run `web rockstargames.com` again and you may get another outcome. The `http://` or `https://` scheme, `www.` and the path after a slash are stripped automatically. Subdomains of known sites work too: `store.steampowered.com` is matched as `steampowered.com`. Government sites in the zones `.gov`, `.gov.uk`, `.gov.au`, `.gov.in`, `.gov.ua`, `.gov.pl`, `.gov.br`, `.gov.cn`, `.gov.il`, `.go.jp`, `.go.kr`, `.gouv.fr`, `.gob.es`, `.bund.de`, `.admin.ch`, `.gv.at`, `.gov.ie`, `.gov.pt`, `.gov.gr`, `.gov.cz`, `.gov.ro`, `.go.id`, `.gov.vn`, `.govt.nz`, `.gov.sa`, `.gov.ng`, `.go.ke`, `.gub.uy`, `.mil` and others are recognized even if the address is not in the list: they get the file set for their country. Bad input prints a usage hint.
+The site profile (IP, registrar, server, tech) is always the same for one domain. The scan result and vulnerability set depend on the domain and the current date: `web rockstargames.com` again on the same day shows the same vulnerabilities and the same outcome, and after 00:00 they update. The `http://` or `https://` scheme, `www.` and the path after a slash are stripped automatically. Subdomains of known sites work too: `store.steampowered.com` is matched as `steampowered.com`. Government sites in the zones `.gov`, `.gov.uk`, `.gov.au`, `.gov.in`, `.gov.ua`, `.gov.pl`, `.gov.br`, `.gov.cn`, `.gov.il`, `.go.jp`, `.go.kr`, `.gouv.fr`, `.gob.es`, `.bund.de`, `.admin.ch`, `.gv.at`, `.gov.ie`, `.gov.pt`, `.gov.gr`, `.gov.cz`, `.gov.ro`, `.go.id`, `.gov.vn`, `.govt.nz`, `.gov.sa`, `.gov.ng`, `.go.ke`, `.gub.uy`, `.mil` and others are recognized even if the address is not in the list: they get the file set for their country. Bad input prints a usage hint.
 
 Important: the `web` command makes no real requests and does not check whether sites exist. All output comes from the catalog and random numbers. The only internet link is the Rickroll, and it opens only when you click it or run `get` for a movie.
 
@@ -387,7 +445,7 @@ Important: the `web` command makes no real requests and does not check whether s
 
 - `index.html` - web terminal markup
 - `style.css` - web terminal styling
-- `app.js` - web terminal logic: boot, shell, tools, target, web, sound, phone input
+- `app.js` - web terminal logic: boot, shell, tools, target, web, install, top bar, side panel with nodes and traffic graph, sound, phone input
 - `nullpoint.py` - console version for Termux and PC
 - `install.sh` - installer with platform detection and auto download
 - `README.md` - this file
@@ -402,16 +460,22 @@ At the top of `app.js`:
 - `DEFAULT_TARGET_HOST` - default target name, `nexus-web01`
 - `LOCAL_IP` - attacker address, `10.10.14.5`
 - `LOOT_MIB` - fake downloaded file size in mebibytes, `1228.8`
+- `TUN_IP`, `WG_IP` - tunnel addresses, `10.8.0.14` and `10.66.0.14`
+- `PROXY_CHAIN` - proxy hop chain (IP, country, city, ASN)
+- `MAC_VENDORS` - MAC prefixes and vendors
+- `APT_PKGS`, `APT_DEFAULT` - package list for the fake `install` and the default set
 
 At the top of `nullpoint.py`:
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - the same for the console version
+- `TUN_IP`, `WG_IP`, `PROXY_CHAIN`, `MAC_VENDORS`, `APT_PKGS`, `APT_DEFAULT` - the same constants
 
-The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe` and `cmdWeb`. The site catalog for `web` and the loot files are `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` and `GOV_FILES` in `app.js` and `nullpoint.py`, and the Rickroll link is `RICKROLL`. The vulnerability lists are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. In `install.sh` you can change `REPO` to your own repository.
+The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe`, `cmdWeb` and `cmdInstall` in `app.js` and in `cmd_recon`, `cmd_breach`, `cmd_wipe`, `cmd_web` and `cmd_install` in `nullpoint.py`. The site catalog for `web` and the loot files are `SITE_CATALOG`, `GOV_BRANDS`, `GOV_ZONES` and `GOV_FILES` in `app.js` and `nullpoint.py`, and the Rickroll link is `RICKROLL`. The vulnerability lists are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. Which set of vulnerabilities appears is decided by `mulberry32(hashStr('scan:' + domain + ':' + dayKey()))` in `app.js` and `random.Random(hash_str('scan:' + domain + ':' + day_key()))` in `nullpoint.py`; replace `dayKey()` with a constant to stop the daily rotation. In `install.sh` you can change `REPO` to your own repository.
 
 ### Important
 
 - The project does not hack anything and cannot cause harm.
+- The nmap, sqlmap, hydra, msfconsole and apt-get output is styling only. Real tools are not run, packages are not installed, hashes and passwords are generated.
 - The `web` command sends no requests to the internet, even if you type a real website. The Rickroll link opens only when you click it or run `get` for a movie.
 - Do not present the project as a real attack tool and do not use it to scare people.
 - When you show the terminal to someone, remember: the target, the websites and all data are fictional.

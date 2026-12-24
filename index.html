@@ -14,13 +14,42 @@
     <div id="title">root@kali: ~</div>
     <button id="sound" type="button">sound: on</button>
   </div>
-  <input id="kbd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-hidden="true" tabindex="-1">
-  <div id="term" tabindex="0">
-    <div id="output"></div>
-    <div id="live" class="hidden">
-      <div class="line"><span class="pb">┌──(</span><span class="pu">root㉿kali</span><span class="pb">)-[</span><span class="pp">~</span><span class="pb">]</span></div>
-      <div class="line"><span class="pb">└─</span><span class="ps">#</span> <span id="typed"></span><span class="cursor"></span></div>
+  <div id="statusbar">
+    <span class="st"><span class="k">CPU</span> <span id="st-cpu">23%</span></span>
+    <span class="st"><span class="k">RAM</span> <span id="st-ram">1.8G</span></span>
+    <span class="st hide-sm"><span class="k">NET</span> <span id="st-net">tun0 10.8.0.14</span></span>
+    <span class="st"><span class="k">VPN</span> <span id="st-vpn" class="ok">active</span></span>
+    <span class="st grow"><span class="k">Target</span> <span id="st-target">10.10.14.23 nexus-web01</span></span>
+    <span class="st hide-sm"><span class="k">PROXY</span> <span id="st-proxy">4 hops</span></span>
+    <span class="st rec"><span class="rec-dot"></span> REC</span>
+    <span class="st"><span id="st-clock">--:--:--</span></span>
+  </div>
+  <div id="main">
+    <input id="kbd" type="text" autocomplete="off" autocapitalize="off" autocorrect="off" spellcheck="false" enterkeyhint="send" aria-hidden="true" tabindex="-1">
+    <div id="term" tabindex="0">
+      <div id="output"></div>
+      <div id="live" class="hidden">
+        <div class="line"><span class="pb">┌──(</span><span class="pu">root㉿kali</span><span class="pb">)-[</span><span class="pp">~</span><span class="pb">]</span></div>
+        <div class="line"><span class="pb">└─</span><span class="ps">#</span> <span id="typed"></span><span class="cursor"></span></div>
+      </div>
     </div>
+    <aside id="side">
+      <div class="panel">
+        <div class="panel-h">NODES <span id="nodes-count">00</span> <span id="side-clock">00:00</span></div>
+        <div id="nodes"></div>
+      </div>
+      <div class="panel">
+        <div class="panel-h">TRAFFIC <span id="traffic-rate">0.0 MB/s</span></div>
+        <canvas id="traffic" width="248" height="92"></canvas>
+        <div id="traffic-legend"><span class="rx">rx <b id="rx-val">0.0 MB/s</b></span><span class="tx">tx <b id="tx-val">0.0 MB/s</b></span></div>
+      </div>
+      <div class="panel">
+        <div class="panel-h">STATUS</div>
+        <div class="kv"><span>link</span><b class="ok" id="st-link">tun0 up 10.8.0.14</b></div>
+        <div class="kv"><span>chain</span><b id="st-chain">4 hops</b></div>
+        <div class="kv"><span>cursor</span><b id="st-cursor">idle</b></div>
+      </div>
+    </aside>
   </div>
 </div>
 <script src="app.js"></script>
