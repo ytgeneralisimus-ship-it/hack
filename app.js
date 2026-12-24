@@ -7,8 +7,8 @@ const typedEl = document.getElementById('typed');
 const soundBtn = document.getElementById('sound');
 const titlebar = document.getElementById('titlebar');
 
-const TARGET_IP = '10.10.14.23';
-const TARGET_HOST = 'nexus-web01';
+const DEFAULT_TARGET_IP = '10.10.14.23';
+const DEFAULT_TARGET_HOST = 'nexus-web01';
 const LOCAL_IP = '10.10.14.5';
 const LOOT_MIB = 1228.8;
 
@@ -39,7 +39,12 @@ const state = {
   soundOn: true,
   pwned: false,
   wiped: false,
+  target: { ip: DEFAULT_TARGET_IP, host: DEFAULT_TARGET_HOST },
 };
+
+const kbd = document.getElementById('kbd');
+const touchMode = !!(window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+let mobileBase = '';
 
 const pad2 = (n) => String(n).padStart(2, '0');
 const pad = (s, n) => String(s).padEnd(n);
@@ -75,6 +80,49 @@ function loginStamp(d) {
   const days = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
   const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
   return `${days[d.getDay()]} ${months[d.getMonth()]} ${String(d.getDate()).padStart(2, ' ')} ${nowTime(d)}`;
+}
+
+function isIPv4(s) {
+  return /^(25[0-5]|2[0-4]\d|1?\d?\d)(\.(25[0-5]|2[0-4]\d|1?\d?\d)){3}$/.test(s);
+}
+
+function hashStr(s) {
+  let h = 2166136261;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 16777619);
+  }
+  return h >>> 0;
+}
+
+function mulberry32(seed) {
+  let a = seed >>> 0;
+  return function () {
+    a |= 0;
+    a = (a + 0x6D2B79F5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+function autoHost(ip) {
+  const h = hashStr(ip);
+  const kinds = ['web', 'app', 'api', 'srv', 'db', 'edge', 'core', 'mail', 'gw'];
+  const kind = kinds[h % kinds.length];
+  const num = 10 + (Math.floor(h / 7) % 90);
+  return `nexus-${kind}${num}`;
+}
+
+function parseDomain(input) {
+  let s = String(input || '').trim().toLowerCase();
+  if (!s) return null;
+  s = s.replace(/^https?:\/\//, '');
+  s = s.split('/')[0].split('?')[0].split('#')[0];
+  s = s.replace(/:\d+$/, '');
+  if (s.startsWith('www.')) s = s.slice(4);
+  if (!/^(?=.{3,253}$)([a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,24}$/.test(s)) return null;
+  return s;
 }
 
 let audioCtx = null;
@@ -165,6 +213,10 @@ function showPrompt() {
   state.buffer = '';
   state.histIdx = state.history.length;
   typedEl.textContent = '';
+  if (kbd) {
+    kbd.value = '';
+    mobileBase = '';
+  }
   live.classList.remove('hidden');
   scrollBottom();
 }
@@ -295,6 +347,10 @@ function runCommand(cmd) {
       printHistory();
       showPrompt();
       return;
+    case 'target':
+      printTarget(rest);
+      showPrompt();
+      return;
     case 'exit':
     case 'logout':
       state.busy = true;
@@ -323,6 +379,10 @@ function runCommand(cmd) {
     startRun(cmdStatus);
     return;
   }
+  if (first === 'web' || first === 'site' || first === 'hack') {
+    startRun((ctx) => cmdWeb(ctx, rest));
+    return;
+  }
 
   line(`zsh: command not found: ${esc(first)}`);
   showPrompt();
@@ -330,13 +390,15 @@ function runCommand(cmd) {
 
 function printHelp() {
   line('<d>nullpoint toolkit - operator shortcuts</d>');
-  line('  <c>recon</c>      network scan of the target        <d>(ghostrecon)</d>');
-  line('  <c>breach</c>     exploit chain                     <d>(sqlhammer -&gt; keyhydra -&gt; shellforge)</d>');
-  line('  <c>wipe</c>       erase logs and history            <d>(blackout)</d>');
-  line('  <c>demo</c>       full operation: recon + breach + wipe');
-  line('  <c>status</c>     operation summary                 <d>(opstat)</d>');
-  line('  <c>clear</c>      clear the terminal');
-  line('  <c>help</c>       this list');
+  line('  <c>recon</c>              network scan of the target         <d>(ghostrecon)</d>');
+  line('  <c>breach</c>             exploit chain                      <d>(sqlhammer -&gt; keyhydra -&gt; shellforge)</d>');
+  line('  <c>web</c> &lt;domain&gt;      fake hack a website, random result <d>(aliases: site, hack)</d>');
+  line('  <c>wipe</c>               erase logs and history             <d>(blackout)</d>');
+  line('  <c>demo</c>               full operation: recon + breach + wipe');
+  line('  <c>target</c> [ip] [host] show or change the target');
+  line('  <c>status</c>             operation summary                  <d>(opstat)</d>');
+  line('  <c>clear</c>              clear the terminal');
+  line('  <c>help</c>               this list');
   blank();
   line('<d>keys: Ctrl+C abort  Ctrl+L clear  double-click title bar fullscreen</d>');
 }
@@ -358,9 +420,9 @@ function printLs(rest) {
 function printCat(rest) {
   const name = rest.split(/\s+/)[0];
   if (name === 'notes.txt') {
-    line(`target: ${TARGET_HOST} (${TARGET_IP})`);
-    line(`web:    http://${TARGET_IP}/login.php  (POST: user, pass)`);
-    line(`ssh:    admin@${TARGET_IP}:22`);
+    line(`target: ${state.target.host} (${state.target.ip})`);
+    line(`web:    http://${state.target.ip}/login.php  (POST: user, pass)`);
+    line(`ssh:    admin@${state.target.ip}:22`);
     line('db:     nexus_prod @ mysql 8.0.35');
     line('owner:  Nexus Corp IT  (netops@nexus-corp.local)');
     return;
@@ -385,6 +447,32 @@ function printIp() {
 
 function printHistory() {
   state.history.forEach((h, i) => line(`${String(i + 1).padStart(4, ' ')}  ${esc(h)}`));
+}
+
+function printTarget(rest) {
+  if (!rest) {
+    line(`target: ${state.target.ip}  (${state.target.host})`);
+    return;
+  }
+  const parts = rest.split(/\s+/);
+  const ip = parts[0];
+  const name = parts[1];
+  if (!isIPv4(ip)) {
+    line(`<r>[!]</r> invalid IPv4 address: ${esc(ip)}`);
+    line('<d>usage: target &lt;ip&gt; [hostname]</d>');
+    return;
+  }
+  const host = name || autoHost(ip);
+  if (!/^[a-zA-Z0-9][a-zA-Z0-9.-]{0,62}$/.test(host)) {
+    line(`<r>[!]</r> invalid hostname: ${esc(name)}`);
+    line('<d>usage: target &lt;ip&gt; [hostname]</d>');
+    return;
+  }
+  state.target.ip = ip;
+  state.target.host = host;
+  state.pwned = false;
+  state.wiped = false;
+  line(`<g>[+]</g> target updated: ${ip}  (${host})`);
 }
 
 async function boot() {
@@ -430,10 +518,29 @@ async function boot() {
   }
 }
 
+async function printBanner(ctx, text = 'ACCESS GRANTED') {
+  blank();
+  const art = document.createElement('div');
+  art.className = 'artwrap';
+  output.appendChild(art);
+  for (const row of bannerLines(text)) {
+    const d = document.createElement('div');
+    d.className = 'artrow';
+    d.textContent = row;
+    art.appendChild(d);
+    scrollBottom();
+    if (row.trim()) click(0.025, 0.6);
+    await ctx.wait(62);
+  }
+  trimOutput();
+  blank();
+  await ctx.wait(240);
+}
+
 async function cmdRecon(ctx) {
   line(`Starting GhostRecon 2.4.1 ( https://nullpoint.sh/ghostrecon ) at ${nowDate()} ${tzName()}`);
   await ctx.wait(430);
-  line(`Scan report for ${TARGET_IP} (${TARGET_HOST})`);
+  line(`Scan report for ${state.target.ip} (${state.target.host})`);
   line('Host is up (0.011s latency).');
   await ctx.wait(90);
   line('Not shown: 65530 filtered tcp ports (no-response)');
@@ -466,7 +573,7 @@ async function cmdRecon(ctx) {
 }
 
 async function cmdBreach(ctx) {
-  await typeCommand(ctx, `sqlhammer -u "http://${TARGET_IP}/login.php" --data "user=admin&pass=test" --dbs`);
+  await typeCommand(ctx, `sqlhammer -u "http://${state.target.ip}/login.php" --data "user=admin&pass=test" --dbs`);
   blank();
   await ctx.wait(160);
   line('<c>[ SqlHammer 0.9.8 ]</c> web database exploitation toolkit');
@@ -512,17 +619,17 @@ async function cmdBreach(ctx) {
   blank();
   await ctx.wait(620);
 
-  await typeCommand(ctx, `keyhydra -l admin -P /usr/share/wordlists/rockyou.txt -t 4 ssh://${TARGET_IP}`);
+  await typeCommand(ctx, `keyhydra -l admin -P /usr/share/wordlists/rockyou.txt -t 4 ssh://${state.target.ip}`);
   line('<c>KeyHydra 4.2</c> - parallel login auditor');
   await ctx.wait(180);
-  line(`[INFO] target   ssh://${TARGET_IP}:22  OpenSSH 8.9p1 Ubuntu 3ubuntu0.6`);
+  line(`[INFO] target   ssh://${state.target.ip}:22  OpenSSH 8.9p1 Ubuntu 3ubuntu0.6`);
   line('[INFO] login    admin');
   line('[INFO] wordlist /usr/share/wordlists/rockyou.txt (14344399 candidates)');
   line('[INFO] threads  4, max tasks per server 4');
   await ctx.wait(190);
-  line(`[INFO] attacking ssh://${TARGET_IP}:22/`);
+  line(`[INFO] attacking ssh://${state.target.ip}:22/`);
   await ctx.wait(1500 + Math.random() * 700);
-  line(`<g>[22][ssh]</g> host: ${TARGET_IP}   login: <w>admin</w>   password: <w>N3xus@2026!</w>`);
+  line(`<g>[22][ssh]</g> host: ${state.target.ip}   login: <w>admin</w>   password: <w>N3xus@2026!</w>`);
   await ctx.wait(560);
   line('<g>[RESULT]</g> 1 valid credential found in 00:00:14 (14344399 candidates)');
   line(`[INFO] session log saved to /root/.keyhydra/session_${stampCompact()}.log`);
@@ -537,8 +644,8 @@ async function cmdBreach(ctx) {
   await ctx.wait(180);
   line('<b>[*]</b> No payload configured, defaulting to cmd/unix/python/session/reverse_tcp');
   await ctx.wait(160);
-  line(`${sf}set RHOSTS ${TARGET_IP}`);
-  line(`RHOSTS =&gt; ${TARGET_IP}`);
+  line(`${sf}set RHOSTS ${state.target.ip}`);
+  line(`RHOSTS =&gt; ${state.target.ip}`);
   await ctx.wait(130);
   line(`${sf}set RPORT 8080`);
   line('RPORT =&gt; 8080');
@@ -552,7 +659,7 @@ async function cmdBreach(ctx) {
   line(`${sf}check`);
   blank();
   await ctx.wait(720);
-  line(`<b>[*]</b> ${TARGET_IP}:8080 - checking target ...`);
+  line(`<b>[*]</b> ${state.target.ip}:8080 - checking target ...`);
   await ctx.wait(820);
   line('<g>[+]</g> The target appears to be vulnerable. Version 4.2.1 detected.');
   await ctx.wait(430);
@@ -568,9 +675,9 @@ async function cmdBreach(ctx) {
   await ctx.wait(680);
   line('<b>[*]</b> Triggering payload...');
   await ctx.wait(540);
-  line(`<b>[*]</b> Sending stage (24772 bytes) to ${TARGET_IP}`);
+  line(`<b>[*]</b> Sending stage (24772 bytes) to ${state.target.ip}`);
   await ctx.wait(820);
-  line(`<b>[*]</b> Session 1 opened (${LOCAL_IP}:4444 -&gt; ${TARGET_IP}:53124) at ${nowDate()} ${tzName()}`);
+  line(`<b>[*]</b> Session 1 opened (${LOCAL_IP}:4444 -&gt; ${state.target.ip}:53124) at ${nowDate()} ${tzName()}`);
   state.pwned = true;
   blank();
   await ctx.wait(380);
@@ -580,7 +687,7 @@ async function cmdBreach(ctx) {
   line('Server username: root');
   await ctx.wait(280);
   await typeAt(ctx, SP, 'sysinfo');
-  line(`Computer        : ${TARGET_HOST}`);
+  line(`Computer        : ${state.target.host}`);
   line('OS              : Ubuntu 22.04 (Linux 5.15.0-91-generic)');
   line('Architecture    : x64');
   line('Language        : en_US');
@@ -618,28 +725,13 @@ async function cmdBreach(ctx) {
   line('Process 48213 created.');
   line('Channel 1 created.');
   await ctx.wait(520);
-  blank();
-  const art = document.createElement('div');
-  art.className = 'artwrap';
-  output.appendChild(art);
-  for (const row of bannerLines('ACCESS GRANTED')) {
-    const d = document.createElement('div');
-    d.className = 'artrow';
-    d.textContent = row;
-    art.appendChild(d);
-    scrollBottom();
-    if (row.trim()) click(0.025, 0.6);
-    await ctx.wait(70);
-  }
-  trimOutput();
-  blank();
-  await ctx.wait(260);
-  line(`<g>[+]</g> root shell established on ${TARGET_HOST} (${TARGET_IP})`);
+  await printBanner(ctx);
+  line(`<g>[+]</g> root shell established on ${state.target.host} (${state.target.ip})`);
   line('<g>[+]</g> 1.20 GiB exfiltrated to /root/loot/nexus_prod_2026.sql.gz');
   blank();
   await ctx.wait(650);
 
-  const SH = '<span class="gp">root@nexus-web01</span>:<span class="gp2">~</span><span class="ps">#</span> ';
+  const SH = `<span class="gp">root@${state.target.host}</span>:<span class="gp2">~</span><span class="ps">#</span> `;
   await typeAt(ctx, SH, 'id');
   line('uid=0(root) gid=0(root) groups=0(root)');
   await ctx.wait(380);
@@ -648,7 +740,7 @@ async function cmdBreach(ctx) {
   await typeAt(ctx, SP, 'exit');
   line('<b>[*]</b> Shutting down session 1 ...');
   await ctx.wait(360);
-  line(`<b>[*]</b> ${TARGET_IP} - Session 1 closed.  Reason: User exit`);
+  line(`<b>[*]</b> ${state.target.ip} - Session 1 closed.  Reason: User exit`);
   await ctx.wait(280);
   line(`${sf}exit`);
   await ctx.wait(300);
@@ -697,7 +789,7 @@ async function cmdWipe(ctx) {
 }
 
 async function cmdDemo(ctx) {
-  await typeCommand(ctx, `ghostrecon -sV -O -p- --fast ${TARGET_IP}`);
+  await typeCommand(ctx, `ghostrecon -sV -O -p- --fast ${state.target.ip}`);
   await cmdRecon(ctx);
   await ctx.wait(550);
   await cmdBreach(ctx);
@@ -705,10 +797,181 @@ async function cmdDemo(ctx) {
   await cmdWipe(ctx);
 }
 
+async function cmdWeb(ctx, rawSite) {
+  const domain = parseDomain(rawSite);
+  if (!domain) {
+    line('<y>[!]</y> invalid domain');
+    line('<d>usage: web &lt;domain&gt;   example: web example.com</d>');
+    return;
+  }
+  const rng = mulberry32(hashStr(domain));
+  const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const brandRaw = domain.split('.')[0].replace(/[-_]+/g, ' ').trim();
+  const brand = brandRaw.charAt(0).toUpperCase() + brandRaw.slice(1);
+  const slug = brandRaw.replace(/[^a-z0-9]/g, '') || 'site';
+  const ip = `${pick([104, 172, 45, 91, 185, 138, 151, 193, 213, 77])}.${int(8, 250)}.${int(1, 254)}.${int(2, 253)}`;
+  const ipv6 = `2606:4700:${int(1000, 4999).toString(16)}::${int(4096, 65535).toString(16)}:${int(4096, 65535).toString(16)}`;
+  const ns1 = pick(['ns1.cloud-dns.net', 'dns1.registrar-servers.com', 'ns1.digitalocean.com', 'ns1.hostinger.com', 'ns1.reg.ru']);
+  const ns2 = ns1.replace(/^(ns1|dns1)/, (m) => m.replace('1', '2'));
+  const registrar = pick(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.']);
+  const year = int(2013, 2023);
+  const month = pad2(int(1, 12));
+  const day = pad2(int(1, 28));
+  const expYear = new Date().getFullYear() + int(1, 4);
+  const server = pick(['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1']);
+  const powered = pick(['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET']);
+  const jq = pick(['3.6.4', '3.7.1', '1.12.4', '2.2.4']);
+  const title = pick([`${brand} - official site`, `${brand} | Home`, `${brand} - Login`, `${brand} Cloud Platform`]);
+
+  line(`<w>[web]</w> analyzing ${domain} ...`);
+  await ctx.wait(280);
+  line('<b>[*]</b> resolving host ...');
+  await ctx.wait(420);
+  line(`    A      ${ip}`);
+  await ctx.wait(110);
+  line(`    AAAA   ${ipv6}`);
+  line(`    NS     ${ns1}, ${ns2}`);
+  line(`    MX     mail.${domain} (10)`);
+  await ctx.wait(280);
+  line(`<b>[*]</b> whois: registrar ${registrar} | created ${year}-${month}-${day} | expires ${expYear}-${month}-${day}`);
+  await ctx.wait(320);
+  line(`<b>[*]</b> fetching https://${domain}/ ...`);
+  await ctx.wait(520);
+  line('    HTTP/2 200 OK');
+  line(`    server: ${server}`);
+  line(`    x-powered-by: ${powered}`);
+  line(`    title: ${title}`);
+  await ctx.wait(260);
+  line('<b>[*]</b> crawling: robots.txt (200), sitemap.xml (200), /login (200), /admin (302), /.git/config (403)');
+  await ctx.wait(280);
+  line(`<b>[*]</b> fingerprint: ${server} | ${powered} | MySQL | jQuery ${jq}`);
+  await ctx.wait(420);
+  blank();
+  line('<b>[*]</b> vulnerability scan: 148 checks (sqli, xss, lfi, ssrf, upload, auth, headers)');
+  const scanRow = line('');
+  const paths = ['/', '/login', '/search', '/profile', '/api/v1/users', '/upload', '/admin', '/download', '/api/fetch', '/backup/'];
+  const scanStart = performance.now();
+  for (;;) {
+    const p = Math.min(1, (performance.now() - scanStart) / 2900);
+    const filled = Math.round(p * 20);
+    const bar = '█'.repeat(filled) + '░'.repeat(20 - filled);
+    const curPath = paths[Math.min(paths.length - 1, Math.floor(p * paths.length))];
+    scanRow.innerHTML = `<b>[scan]</b> ${bar} ${String(Math.round(p * 100)).padStart(3, ' ')}%  ${curPath}`;
+    scrollBottom();
+    if (p >= 1) break;
+    await ctx.wait(70 + Math.random() * 50);
+  }
+  await ctx.wait(420);
+
+  const found = Math.random() < 0.72;
+  if (!found) {
+    line('<b>[i]</b> scan complete: 0 exploitable findings');
+    await ctx.wait(180);
+    line('<y>[low]</y> missing security headers (CSP, HSTS)');
+    line(`<y>[low]</y> server version disclosure: ${server}`);
+    await ctx.wait(260);
+    line('<b>[i]</b> no known exploit path, target appears hardened');
+    await ctx.wait(240);
+    line(`<d>try "web ${domain}" again or pick another site</d>`);
+    blank();
+    return;
+  }
+
+  const highPool = [
+    ['CRIT', 'Authentication bypass', '/admin/login', 'CWE-287'],
+    ['HIGH', 'SQL injection', '/search?q=', 'CWE-89'],
+    ['HIGH', 'Blind SQL injection', '/api/v1/items?id=', 'CWE-89'],
+    ['HIGH', 'Arbitrary file upload', '/admin/upload.php', 'CWE-434'],
+    ['HIGH', 'Local file inclusion', '/download?file=', 'CWE-98'],
+    ['HIGH', 'Server-side request forgery', '/api/fetch?url=', 'CWE-918'],
+    ['HIGH', 'OS command injection', '/ping?host=', 'CWE-78'],
+    ['HIGH', 'Exposed .env file (DB credentials)', '/.env', 'CWE-538'],
+    ['HIGH', 'Stored XSS', '/profile/display-name', 'CWE-79'],
+    ['HIGH', 'Insecure direct object reference', '/api/invoices/1042', 'CWE-639'],
+  ];
+  const extraPool = [
+    ['MED', 'Reflected XSS', '/search?q=', 'CWE-79'],
+    ['MED', 'Directory listing', '/backup/', 'CWE-548'],
+    ['MED', 'Open redirect', '/redirect?next=', 'CWE-601'],
+    ['MED', 'Outdated jQuery', '/assets/js/jquery.min.js', 'CWE-1104'],
+    ['LOW', 'Missing security headers', '/', 'CWE-693'],
+    ['LOW', 'Cookie without HttpOnly flag', '/login', 'CWE-1004'],
+    ['LOW', 'Server version disclosure', '/', 'CWE-200'],
+  ];
+  const rpick = (arr) => arr[Math.floor(Math.random() * arr.length)];
+  const primary = rpick(highPool);
+  const extras = [];
+  const extraCount = Math.floor(Math.random() * 3);
+  const pool = extraPool.slice();
+  for (let i = 0; i < extraCount && pool.length; i++) {
+    const idx = Math.floor(Math.random() * pool.length);
+    extras.push(pool.splice(idx, 1)[0]);
+  }
+  const vulns = [primary].concat(extras);
+  const sevTag = (sev) => (sev === 'CRIT' ? '<r><w>[CRIT]</w></r>' : sev === 'HIGH' ? '<r>[HIGH]</r>' : sev === 'MED' ? '<y>[MED]</y>' : '<c>[LOW]</c>');
+  line(`<g>[+]</g> ${vulns.length} ${vulns.length === 1 ? 'vulnerability' : 'vulnerabilities'} found`);
+  await ctx.wait(220);
+  for (const v of vulns) {
+    line(`  ${sevTag(v[0])} ${pad(v[1], 34)} ${pad(v[2], 28)} ${v[3]}`);
+    await ctx.wait(160 + Math.random() * 140);
+  }
+  await ctx.wait(450);
+  blank();
+  line(`<b>[*]</b> auto-exploiting: ${primary[1]} @ ${primary[2]} (${primary[3]})`);
+  await ctx.wait(650);
+  line('<b>[*]</b> sending payload ...');
+  await ctx.wait(520);
+  line('<b>[*]</b> verifying code execution ...');
+  await ctx.wait(680);
+  line(`<g>[+]</g> shell obtained: www-data@${domain} (/var/www/${slug})`);
+  await ctx.wait(380);
+  line('<b>[*]</b> escalating privileges ...');
+  await ctx.wait(620);
+  line('<g>[+]</g> root access confirmed (uid=0)');
+  await ctx.wait(320);
+  line('<b>[*]</b> enumerating databases and backups ...');
+  await ctx.wait(520);
+  const dbName = `${slug.slice(0, 12)}_prod`;
+  const users = int(320, 98000);
+  const admins = int(1, 4);
+  line(`    database: ${dbName} (MySQL 8.0.36)`);
+  line('    tables: users, sessions, orders, payments, api_tokens');
+  line(`    users: ${users.toLocaleString('en-US')} rows (${admins} admin, ${int(2, 24)} editors)`);
+  await ctx.wait(380);
+  blank();
+  const totalMb = int(48, 420) + 0.37;
+  line(`<b>[*]</b> archiving /var/www/${slug} and ${dbName} ...`);
+  const dlRow = line('');
+  const dlStart = performance.now();
+  let lastTick = 0;
+  for (;;) {
+    const p = Math.min(1, (performance.now() - dlStart) / 3400);
+    dlRow.innerHTML = `<b>[*]</b> Downloaded ${(totalMb * p).toFixed(2)} MiB of ${totalMb.toFixed(2)} MiB (${(p * 100).toFixed(1)}%)`;
+    scrollBottom();
+    if (performance.now() - lastTick > 160) {
+      click(0.02, 0.65);
+      lastTick = performance.now();
+    }
+    if (p >= 1) break;
+    await ctx.wait(50 + Math.random() * 45);
+  }
+  await ctx.wait(220);
+  const loot = `/root/loot/${domain}_${nowDate().slice(0, 10)}.tar.gz`;
+  line(`<g>[+]</g> saved: ${loot} (${totalMb.toFixed(2)} MiB)`);
+  await ctx.wait(260);
+  line(`<g>[+]</g> ${users.toLocaleString('en-US')} accounts, ${admins} admin hashes, ${int(3, 12)} API keys extracted`);
+  await ctx.wait(520);
+  await printBanner(ctx);
+  line(`<g>[+]</g> ${domain} pwned - loot saved to ${loot}`);
+  await ctx.wait(300);
+  blank();
+}
+
 async function cmdStatus(ctx) {
   line('<c>opstat 2.0</c> - operation summary');
   await ctx.wait(180);
-  line(`  target    ${TARGET_IP}  (${TARGET_HOST})`);
+  line(`  target    ${state.target.ip}  (${state.target.host})`);
   line('  services  22, 25, 80, 443, 3306, 8080');
   line('  vector    sqlhammer -&gt; keyhydra -&gt; shellforge');
   line(`  access    ${state.pwned ? '<g>root (uid=0)</g>' : '<d>none</d>'}`);
@@ -722,8 +985,48 @@ document.addEventListener('pointerdown', () => {
   audioUnlocked = true;
 });
 
+term.addEventListener('click', () => {
+  if (touchMode && !state.busy) {
+    mobileBase = state.buffer;
+    kbd.value = '';
+    kbd.focus({ preventScroll: true });
+  }
+});
+
+kbd.addEventListener('keydown', (e) => {
+  if (e.key === 'Enter') {
+    e.preventDefault();
+    if (state.busy) return;
+    state.buffer = mobileBase + kbd.value;
+    submitInput();
+    return;
+  }
+  if (e.key === 'Backspace' && kbd.value === '') {
+    e.preventDefault();
+    if (state.busy) return;
+    if (state.buffer.length) {
+      state.buffer = state.buffer.slice(0, -1);
+      mobileBase = state.buffer;
+      click(0.055, 0.9);
+      updateInput();
+    }
+  }
+});
+
+kbd.addEventListener('input', () => {
+  if (state.busy) {
+    kbd.value = '';
+    return;
+  }
+  state.buffer = mobileBase + kbd.value;
+  state.histIdx = state.history.length;
+  click(0.05, 1);
+  updateInput();
+});
+
 document.addEventListener('keydown', (e) => {
   audioUnlocked = true;
+  if (e.target === kbd) return;
   if (e.metaKey || e.altKey) return;
   if (e.ctrlKey) {
     const k = e.key.toLowerCase();

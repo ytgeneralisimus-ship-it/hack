@@ -84,6 +84,7 @@ body { overflow: hidden; }
   overflow-y: auto;
   overflow-x: hidden;
   padding: 12px 16px 18px;
+  touch-action: manipulation;
   font-family: "JetBrains Mono", "Cascadia Mono", "Cascadia Code", "DejaVu Sans Mono", Consolas, "Liberation Mono", monospace;
   font-size: 15px;
   line-height: 1.32;
@@ -98,6 +99,18 @@ body { overflow: hidden; }
 #term::-webkit-scrollbar-track { background: transparent; }
 
 ::selection { background: #264f78; color: #fff; }
+
+#kbd {
+  position: fixed;
+  left: -9999px;
+  top: 0;
+  width: 1px;
+  height: 1px;
+  opacity: 0;
+  border: 0;
+  padding: 0;
+  font-size: 16px;
+}
 
 .line {
   white-space: pre-wrap;
