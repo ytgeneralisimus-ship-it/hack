@@ -1,0 +1,27 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>root@kali: ~</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Crect width='16' height='16' rx='3' fill='%230c0c0c'/%3E%3Ctext x='3' y='12' font-family='monospace' font-size='10' fill='%233ddc5a'%3E%3E_%3C/text%3E%3C/svg%3E">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="app">
+  <div id="titlebar">
+    <div class="dots"><span class="dot red"></span><span class="dot yellow"></span><span class="dot green"></span></div>
+    <div id="title">root@kali: ~</div>
+    <button id="sound" type="button">sound: on</button>
+  </div>
+  <div id="term" tabindex="0">
+    <div id="output"></div>
+    <div id="live" class="hidden">
+      <div class="line"><span class="pb">┌──(</span><span class="pu">root㉿kali</span><span class="pb">)-[</span><span class="pp">~</span><span class="pb">]</span></div>
+      <div class="line"><span class="pb">└─</span><span class="ps">#</span> <span id="typed"></span><span class="cursor"></span></div>
+    </div>
+  </div>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
