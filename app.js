@@ -2467,6 +2467,13 @@ function submitInput() {
 }
 
 function runCommand(cmd) {
+  const pref = cmd.match(/^nullpoint(?:\s+([\s\S]*))?$/);
+  if (pref) cmd = (pref[1] || '').trim();
+  if (!cmd) {
+    printHelp();
+    showPrompt();
+    return;
+  }
   const first = cmd.split(/\s+/)[0];
   const rest = cmd.slice(first.length).trim();
   if (runRealCommand(first, rest)) return;
@@ -4484,7 +4491,7 @@ function cmdBot(rest) {
   const parts = rest.split(/\s+/).filter(Boolean);
   const sub = (parts[0] || '').toLowerCase();
   if (sub === 'token') {
-    const tok = (parts[1] || '').trim();
+    const tok = (parts[1] || '').trim().replace(/^<+|>+$/g, '');
     if (!TOKEN_RE.test(tok)) {
       line('<y>[!]</y> invalid bot token format, expected 123456789:AA...');
       line('<d>get a token from @BotFather in Telegram</d>');

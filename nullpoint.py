@@ -5145,7 +5145,7 @@ def cmd_bot(rest):
         tok = load_bot_token()
         if not tok:
             print(yellow('[!]') + ' no bot token saved')
-            print(dim('save it: nullpoint bot token <TOKEN>   (console: bot token <TOKEN>)'))
+            print(dim('save it: nullpoint bot token <TOKEN>   (or just: bot token <TOKEN>)'))
             print(dim('or run nullpoint, pick 3 and paste the token there'))
             return
         here = os.path.dirname(os.path.abspath(__file__))
@@ -5537,6 +5537,14 @@ def run_command(cmd):
     parts = cmd.split()
     c = parts[0]
     rest = cmd[len(c):].strip()
+    if c == 'nullpoint':
+        if not rest:
+            print_help()
+            return True
+        cmd = rest
+        parts = cmd.split()
+        c = parts[0]
+        rest = cmd[len(c):].strip()
     if c in ('exit', 'logout'):
         if STATE.get('mode'):
             STATE['mode'] = None
@@ -5675,7 +5683,7 @@ def setup_readline():
         import readline
     except Exception:
         return
-    cmds = ['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'loot', 'get', 'install', 'apt', 'apt-get', 'deps', 'pkg', 'wipe', 'demo', 'target', 'status', 'opstat', 'ssh', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'msf', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ip', 'route', 'ss', 'cat', 'tail', 'history', 'ls', 'date', 'uname', 'whoami', 'id', 'pwd', 'hostname', 'bot', 'help', 'clear', 'exit']
+    cmds = ['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'loot', 'get', 'install', 'apt', 'apt-get', 'deps', 'pkg', 'wipe', 'demo', 'target', 'status', 'opstat', 'ssh', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'msf', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ip', 'route', 'ss', 'cat', 'tail', 'history', 'ls', 'date', 'uname', 'whoami', 'id', 'pwd', 'hostname', 'bot', 'nullpoint', 'help', 'clear', 'exit']
     domains = sorted(set(list(SITE_CATALOG.keys()) + list(GOV_BRANDS.keys())))
     pkgs = sorted(APT_PKGS.keys())
 
@@ -5944,7 +5952,7 @@ def main():
         print('tools: nmap, sqlmap, hydra, msfconsole, ssh, whois, dig, nslookup, curl, ping, traceroute, nc, whatweb, arp, ip, route, ss, cat, tail, history')
         return
     if '--version' in args:
-        print('nullpoint 1.5')
+        print('nullpoint 1.6')
         return
     if '--console' in args:
         main_loop()
