@@ -8,7 +8,7 @@
 
 NULLPOINT - это сборник фейковых хакерских утилит, которые выглядят как настоящие, но ничего не взламывают.
 
-Проект сделан для приколов, розыгрышей, съёмок видео, стримов и демонстраций. Все "сканирования", "взломы", "пароли" и "слитые базы" - это заранее заготовленный текст, случайные числа и анимация. Программа не делает сетевых запросов, не подключается к чужим системам, не проверяет DNS, не читает и не шифрует файлы. Все IP, домены, логины, пароли, уязвимости и хеши в выводе выдуманы. Даже если ввести в команду `web` настоящий домен, терминал не обращается к нему: адрес, "уязвимости" и "слитая база" генерируются локально.
+Проект сделан для приколов, розыгрышей, съёмок видео, стримов и демонстраций. Все "сканирования", "взломы", "пароли" и "слитые базы" - это заранее заготовленный текст, случайные числа и анимация. Программа не делает сетевых запросов, не подключается к чужим системам, не проверяет DNS, не читает и не шифрует файлы. Все IP, домены, логины, пароли, уязвимости и хеши в выводе выдуманы. Команда `web` тоже не обращается к сети: она берёт данные только из встроенного каталога известных сайтов, а для остальных доменов пишет, что хост не найден.
 
 ### Что внутри
 
@@ -20,7 +20,7 @@ NULLPOINT - это сборник фейковых хакерских утили
 - shellforge - "фреймворк эксплуатации": имитирует получение root-сессии и скачивание файла
 - blackout - "зачистка следов": имитирует уничтожение логов и очистку истории
 - opstat - "сводка операции": показывает состояние цели, доступа и следов
-- web (алиасы site, hack) - "взлом сайта" по домену: "находит" сайт, показывает выдуманные DNS, whois, сервер и технологии, случайно "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и "скачивает" дамп в `/root/loot`
+- web (алиасы site, hack) - "взлом сайта" по домену: работает только с известными сайтами из каталога (игровые студии, киностудии, сайты `.gov`), показывает выдуманные DNS, whois, сервер и технологии, случайно "находит" уязвимости или не находит, а если нашёл - сразу "эксплуатирует" и выкладывает "добычу" в `/root/loot`
 - target - смена цели прямо в терминале, без правки файлов
 
 Ни одна из утилит ничего не делает с реальной системой. Это симуляция для зрителя.
@@ -74,7 +74,9 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 | --- | --- |
 | `recon` | запускает ghostrecon, скан текущей цели |
 | `breach` | запускает цепочку sqlhammer -> keyhydra -> shellforge |
-| `web <домен>` | фейковый взлом сайта, алиасы `site` и `hack` |
+| `web <домен>` | фейковый взлом известного сайта, алиасы `site` и `hack` |
+| `loot` | показать файлы, "добытые" при последнем взломе сайта |
+| `get <файл>` | скачать файл из добычи (пустой exe, фильм, документ .gov) |
 | `wipe` | запускает blackout, зачистка следов |
 | `demo` | полный сценарий: recon + breach + wipe без ручного ввода |
 | `target [ip] [host]` | показать или сменить цель |
@@ -106,24 +108,44 @@ target 10.10.14.77 core-db01    сменить адрес и имя цели в�
 #### Фейковый взлом сайта: web
 
 ```
+web rockstargames.com
+web warnerbros.com
+web whitehouse.gov
+web https://www.irs.gov/
 web example.com
-web https://www.example.com/
-site my-site.ru
-hack shop.example.org
 ```
 
-Что происходит по шагам:
+Команда работает только с сайтами из встроенного каталога: популярные игровые студии, киностудии, сайты зоны `.gov`, плюс `example.com`, `example.org` и `example.net` для демонстрации. Если ввести домен, которого нет в каталоге, например `dhdhhdhdhdjsow.sks.sex`, терминал пишет, что хост не найден, и ничего не "находит":
 
-1. Терминал "ищет" сайт: показывает выдуманные A и AAAA записи, NS, MX, данные whois.
-2. "Подключается" к сайту: показывает ответ HTTP 200, сервер, технологии, заголовок страницы, найденные пути.
+```
+┌──(root㉿kali)-[~]
+└─# web dhdhhdhdhdjsow.sks.sex
+[web] analyzing dhdhhdhdhdjsow.sks.sex ...
+[*] resolving host ...
+curl: (6) Could not resolve host: dhdhhdhdhdjsow.sks.sex
+[!] host not found
+known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
+```
+
+Если сайт из каталога, происходит вот что:
+
+1. Терминал показывает выдуманные A и AAAA записи, NS, MX и данные whois. Для `.gov` и год регистрации, и регистратор выглядят по-государственному.
+2. "Подключается" к сайту: показывает ответ HTTP 200, сервер, технологии, правдоподобный заголовок страницы и найденные пути.
 3. Запускает "скан уязвимостей" с прогресс-баром.
 4. Дальше случайно:
-   - примерно в 7 случаях из 10 "находит" от 1 до 3 уязвимостей, сразу "эксплуатирует" главную из них, получает "root", "выгружает" базу и автоматически "скачивает" архив в `/root/loot/<домен>_<дата>.tar.gz` с прогресс-баром и баннером ACCESS GRANTED;
+   - примерно в 7 случаях из 10 "находит" от 1 до 3 уязвимостей, сразу "эксплуатирует" главную из них, получает "root" и собирает "добычу";
    - в остальных случаях пишет, что эксплуатируемых уязвимостей нет и цель выглядит защищённой.
+5. Если "взлом" удался, терминал показывает список файлов в `/root/loot`. Скачать файл можно командой `get <файл>` или кликом по имени файла в веб-версии. Что лежит в "добыче", зависит от сайта:
+   - игровые студии (`rockstargames.com`, `ea.com`, `ubisoft.com`, `steampowered.com`, `epicgames.com`, `playstation.com`, `xbox.com`, `nintendo.com`, `riotgames.com`, `blizzard.com`, `bethesda.net`, `cdprojektred.com`, `minecraft.net`): установщики игр вроде `GTA6_PC_Setup.exe`. На деле это пустой файл размером 0 байт;
+   - киностудии и стриминги (`warnerbros.com`, `universalpictures.com`, `sonypictures.com`, `disney.com`, `netflix.com`, `primevideo.com`, `paramountpictures.com`, `lionsgate.com`, `mgm.com`, `pixar.com`, `dreamworks.com`): "фильмы" вроде `Dune_Part_Three_2026_1080p.mp4`. При скачивании открывается Рикролл;
+   - сайты `.gov` (`whitehouse.gov`, `fbi.gov`, `cia.gov`, `nasa.gov`, `irs.gov`, `dhs.gov`, любой другой `.gov`): "государственные" файлы вроде `area51_inventory_2026.pdf` или `ufo_files_release_2026.zip`. Это маленькие текстовые файлы с шапкой TOP SECRET и выдуманным содержимым;
+   - `example.com`, `example.org`, `example.net`: дампы сайта, тоже пустые файлы.
 
-Профиль сайта (IP, регистратор, сервер, технологии) для одного домена всегда одинаковый, а результат скана случайный при каждом запуске: можно повторить `web example.com` и получить другой исход. Домен должен быть похож на домен: `example.com`, `my-site.ru`, `shop.example.org`. Схема `http://` или `https://`, `www.` и путь после слэша отбрасываются автоматически. Если ввести ерунду, терминал покажет подсказку.
+Скачанные файлы в веб-версии сохраняет браузер. В консольной версии `get` кладёт их в `~/nullpoint-loot/`. Для фильмов консоль печатает ссылку на Рикролл.
 
-Важно: команда `web` не делает никаких реальных запросов и не проверяет, существует ли сайт. Даже для настоящего домена все данные и "уязвимости" придуманы.
+Профиль сайта (IP, регистратор, сервер, технологии) для одного домена всегда одинаковый, а результат скана случайный при каждом запуске: можно повторить `web rockstargames.com` и получить другой исход. Схема `http://` или `https://`, `www.` и путь после слэша отбрасываются автоматически. Поддомены известных сайтов тоже работают: `store.steampowered.com` попадёт в каталог как `steampowered.com`. Если ввести ерунду вместо домена, терминал покажет подсказку.
+
+Важно: команда `web` не делает никаких реальных запросов и не проверяет, существуют ли сайты. Весь вывод строится по каталогу и случайным числам. Единственное обращение в интернет - переход по ссылке на Рикролл, и только когда вы сами нажмёте на неё или введёте `get` для фильма.
 
 #### Горячие клавиши веб-терминала
 
@@ -165,12 +187,12 @@ hack shop.example.org
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - то же самое для консольной версии
 
-Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe` и `cmdWeb`; списки уязвимостей для `web` находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. В `install.sh` можно поменять `REPO` на свой репозиторий.
+Цель также меняется во время работы командой `target`. Тексты вывода лежат в `cmdRecon`, `cmdBreach`, `cmdWipe` и `cmdWeb`. Каталог сайтов для `web` и файлы добычи лежат в `SITE_CATALOG`, `GOV_BRANDS` и `GOV_FILES` в `app.js` и в `nullpoint.py`, ссылка на Рикролл - в `RICKROLL`. Списки уязвимостей находятся в `highPool` и `extraPool` в `app.js` и в `high_pool` и `extra_pool` в `nullpoint.py`. В `install.sh` можно поменять `REPO` на свой репозиторий.
 
 ### Важно
 
 - Проект ничего не взламывает и не может навредить.
-- Команда `web` не отправляет запросов в интернет, даже если указан реальный сайт.
+- Команда `web` не отправляет запросов в интернет, даже если указан реальный сайт. Ссылка на Рикролл открывается только по вашему клику или после команды `get` для фильма.
 - Не выдавайте проект за настоящее средство атаки и не используйте, чтобы пугать людей.
 - Если показываете терминал другим, помните: цель, сайты и все данные придуманы.
 
@@ -178,7 +200,7 @@ hack shop.example.org
 
 NULLPOINT is a collection of fake hacking utilities that look real but do not hack anything.
 
-The project is made for pranks, jokes, videos, streams and demos. Every scan, breach, password, vulnerability and leaked database is pre-written text, random numbers and animation. The program makes no network requests, does not connect to other systems, does not resolve DNS and does not read or encrypt files. All IPs, domains, logins, passwords, vulnerabilities and hashes in the output are fictional. Even if you type a real domain into `web`, the terminal never contacts it: the address, "vulnerabilities" and "leaked database" are generated locally.
+The project is made for pranks, jokes, videos, streams and demos. Every scan, breach, password, vulnerability and leaked database is pre-written text, random numbers and animation. The program makes no network requests, does not connect to other systems, does not resolve DNS and does not read or encrypt files. All IPs, domains, logins, passwords, vulnerabilities and hashes in the output are fictional. The `web` command also makes no network calls: it takes data only from the built-in catalog of known sites, and for other domains it says the host was not found.
 
 ### What is inside
 
@@ -190,7 +212,7 @@ One set of seven fake utilities with realistic names and a target command. It wo
 - shellforge - fake exploitation framework: imitates a root session and a file download
 - blackout - fake trace cleaner: imitates log shredding and history wipe
 - opstat - fake operation summary: shows the state of the target, access and traces
-- web (aliases site, hack) - fake website hack by domain: "finds" the site, shows fictional DNS, whois, server and tech, randomly "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and "downloads" a dump to `/root/loot`
+- web (aliases site, hack) - fake website hack by domain: works only with known sites from the catalog (game studios, movie studios, `.gov` sites), shows fictional DNS, whois, server and tech, randomly "finds" vulnerabilities or finds nothing, and if it finds something it immediately "exploits" it and lists the "loot" in `/root/loot`
 - target - change the target right in the terminal, no file edits needed
 
 None of the tools touch a real system. It is a simulation for the viewer.
@@ -244,7 +266,9 @@ The commands are the same in the web terminal and in `nullpoint.py`:
 | --- | --- |
 | `recon` | run ghostrecon, scan the current target |
 | `breach` | run the chain sqlhammer -> keyhydra -> shellforge |
-| `web <domain>` | fake website hack, aliases `site` and `hack` |
+| `web <domain>` | fake hack of a known website, aliases `site` and `hack` |
+| `loot` | list files from the last website hack |
+| `get <file>` | download a loot file (empty exe, movie, .gov document) |
 | `wipe` | run blackout, erase traces |
 | `demo` | full scenario: recon + breach + wipe, hands off |
 | `target [ip] [host]` | show or change the target |
@@ -276,24 +300,44 @@ The new address and name are used by every tool at once: the ghostrecon scan, th
 #### Fake website hack: web
 
 ```
+web rockstargames.com
+web warnerbros.com
+web whitehouse.gov
+web https://www.irs.gov/
 web example.com
-web https://www.example.com/
-site my-site.ru
-hack shop.example.org
 ```
 
-What happens step by step:
+The command works only with sites from the built-in catalog: popular game studios, movie studios, `.gov` sites, plus `example.com`, `example.org` and `example.net` for demos. If you type a domain that is not in the catalog, for example `dhdhhdhdhdjsow.sks.sex`, the terminal says the host was not found and "finds" nothing:
 
-1. The terminal "looks up" the site: shows fictional A and AAAA records, NS, MX and whois data.
-2. It "connects" to the site: shows an HTTP 200 response, server, technologies, page title and discovered paths.
+```
+┌──(root㉿kali)-[~]
+└─# web dhdhhdhdhdjsow.sks.sex
+[web] analyzing dhdhhdhdhdjsow.sks.sex ...
+[*] resolving host ...
+curl: (6) Could not resolve host: dhdhhdhdhdjsow.sks.sex
+[!] host not found
+known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
+```
+
+For a site from the catalog this happens:
+
+1. The terminal shows fictional A and AAAA records, NS, MX and whois data. For `.gov` the registration year and registrar look government-like too.
+2. It "connects" to the site: shows an HTTP 200 response, server, technologies, a plausible page title and discovered paths.
 3. It runs a "vulnerability scan" with a progress bar.
 4. Then the result is random:
-   - in about 7 runs out of 10 it "finds" 1 to 3 vulnerabilities, immediately "exploits" the main one, gets "root", "dumps" the database and automatically "downloads" an archive to `/root/loot/<domain>_<date>.tar.gz` with a progress bar and an ACCESS GRANTED banner;
+   - in about 7 runs out of 10 it "finds" 1 to 3 vulnerabilities, immediately "exploits" the main one, gets "root" and collects the "loot";
    - otherwise it reports no exploitable vulnerabilities and says the target looks hardened.
+5. If the "hack" succeeds, the terminal lists files in `/root/loot`. Download a file with `get <file>` or by clicking its name in the web version. The loot depends on the site:
+   - game studios (`rockstargames.com`, `ea.com`, `ubisoft.com`, `steampowered.com`, `epicgames.com`, `playstation.com`, `xbox.com`, `nintendo.com`, `riotgames.com`, `blizzard.com`, `bethesda.net`, `cdprojektred.com`, `minecraft.net`): game installers like `GTA6_PC_Setup.exe`. In fact it is an empty file of 0 bytes;
+   - movie studios and streaming services (`warnerbros.com`, `universalpictures.com`, `sonypictures.com`, `disney.com`, `netflix.com`, `primevideo.com`, `paramountpictures.com`, `lionsgate.com`, `mgm.com`, `pixar.com`, `dreamworks.com`): "movies" like `Dune_Part_Three_2026_1080p.mp4`. Downloading one opens a Rickroll;
+   - `.gov` sites (`whitehouse.gov`, `fbi.gov`, `cia.gov`, `nasa.gov`, `irs.gov`, `dhs.gov`, any other `.gov`): "government" files like `area51_inventory_2026.pdf` or `ufo_files_release_2026.zip`. They are small text files with a TOP SECRET header and fictional content;
+   - `example.com`, `example.org`, `example.net`: site dumps, also empty files.
 
-The site profile (IP, registrar, server, tech) is always the same for one domain, but the scan result is random on every run: run `web example.com` again and you may get another outcome. The domain must look like a domain: `example.com`, `my-site.ru`, `shop.example.org`. The `http://` or `https://` scheme, `www.` and the path after a slash are stripped automatically. Bad input prints a usage hint.
+In the web version the browser saves downloaded files. In the console version `get` writes them to `~/nullpoint-loot/`. For movies the console prints a Rickroll link.
 
-Important: the `web` command makes no real requests and does not check whether the site exists. Even for a real domain, all data and "vulnerabilities" are fictional.
+The site profile (IP, registrar, server, tech) is always the same for one domain, but the scan result is random on every run: run `web rockstargames.com` again and you may get another outcome. The `http://` or `https://` scheme, `www.` and the path after a slash are stripped automatically. Subdomains of known sites work too: `store.steampowered.com` is matched as `steampowered.com`. Bad input prints a usage hint.
+
+Important: the `web` command makes no real requests and does not check whether sites exist. All output comes from the catalog and random numbers. The only internet link is the Rickroll, and it opens only when you click it or run `get` for a movie.
 
 #### Web terminal hotkeys
 
@@ -335,11 +379,11 @@ At the top of `nullpoint.py`:
 
 - `DEFAULT_TARGET_IP`, `DEFAULT_TARGET_HOST`, `LOCAL_IP`, `LOOT_MIB` - the same for the console version
 
-The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe` and `cmdWeb`; the vulnerability lists for `web` are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. In `install.sh` you can change `REPO` to your own repository.
+The target also changes at runtime with the `target` command. Output text lives in `cmdRecon`, `cmdBreach`, `cmdWipe` and `cmdWeb`. The site catalog for `web` and the loot files are `SITE_CATALOG`, `GOV_BRANDS` and `GOV_FILES` in `app.js` and `nullpoint.py`, and the Rickroll link is `RICKROLL`. The vulnerability lists are `highPool` and `extraPool` in `app.js` and `high_pool` and `extra_pool` in `nullpoint.py`. In `install.sh` you can change `REPO` to your own repository.
 
 ### Important
 
 - The project does not hack anything and cannot cause harm.
-- The `web` command sends no requests to the internet, even if you type a real website.
+- The `web` command sends no requests to the internet, even if you type a real website. The Rickroll link opens only when you click it or run `get` for a movie.
 - Do not present the project as a real attack tool and do not use it to scare people.
 - When you show the terminal to someone, remember: the target, the websites and all data are fictional.

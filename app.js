@@ -11,6 +11,92 @@ const DEFAULT_TARGET_IP = '10.10.14.23';
 const DEFAULT_TARGET_HOST = 'nexus-web01';
 const LOCAL_IP = '10.10.14.5';
 const LOOT_MIB = 1228.8;
+const RICKROLL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+
+const ALIASES = {
+  'rockstar.com': 'rockstargames.com',
+  'disneyplus.com': 'disney.com',
+  'paramount.com': 'paramountpictures.com',
+};
+
+const SITE_CATALOG = {
+  'rockstargames.com': { cat: 'games', brand: 'Rockstar Games', title: 'Rockstar Games - Official Site', files: [['GTA6_PC_Setup.exe', '84.20 GB'], ['GTA_V_Enhanced_Setup.exe', '61.75 GB'], ['RDR2_Ultimate_Edition.exe', '43.10 GB']] },
+  'ea.com': { cat: 'games', brand: 'EA', title: 'Electronic Arts - Official Site', files: [['FC26_Setup.exe', '52.40 GB'], ['Battlefield_6_Setup.exe', '71.30 GB'], ['The_Sims_5_Setup.exe', '18.20 GB']] },
+  'ubisoft.com': { cat: 'games', brand: 'Ubisoft', title: 'Ubisoft | Official Site', files: [['Assassins_Creed_Shadows_Setup.exe', '68.50 GB'], ['Far_Cry_7_Setup.exe', '49.90 GB'], ['Rainbow_Six_Siege_X_Setup.exe', '61.20 GB']] },
+  'steampowered.com': { cat: 'games', brand: 'Steam', title: 'Welcome to Steam', files: [['Counter_Strike_2_Setup.exe', '38.60 GB'], ['Elden_Ring_Complete_Edition_Setup.exe', '72.40 GB'], ['Cyberpunk_2077_Setup.exe', '74.80 GB']] },
+  'epicgames.com': { cat: 'games', brand: 'Epic Games', title: 'Epic Games', files: [['Fortnite_Installer.exe', '41.30 GB'], ['Alan_Wake_2_Setup.exe', '68.90 GB'], ['Red_Dead_Redemption_2_Setup.exe', '119.60 GB']] },
+  'playstation.com': { cat: 'games', brand: 'PlayStation', title: 'PlayStation Official Site', files: [['God_of_War_Ragnarok_PC_Setup.exe', '64.20 GB'], ['Spider_Man_2_PC_Setup.exe', '58.70 GB'], ['Ghost_of_Tsushima_PC_Setup.exe', '47.30 GB']] },
+  'xbox.com': { cat: 'games', brand: 'Xbox', title: 'Xbox Official Site', files: [['Halo_Infinite_Setup.exe', '52.10 GB'], ['Forza_Horizon_6_Setup.exe', '78.40 GB'], ['Starfield_Setup.exe', '101.20 GB']] },
+  'nintendo.com': { cat: 'games', brand: 'Nintendo', title: 'Nintendo Official Site', files: [['Zelda_Tears_of_the_Kingdom_PC.exe', '16.40 GB'], ['Mario_Kart_9_Setup.exe', '12.80 GB'], ['Pokemon_Legends_ZA_PC.exe', '14.30 GB']] },
+  'riotgames.com': { cat: 'games', brand: 'Riot Games', title: 'Riot Games', files: [['League_of_Legends_Setup.exe', '34.70 GB'], ['Valorant_Setup.exe', '28.90 GB'], ['2XKO_Setup.exe', '31.50 GB']] },
+  'blizzard.com': { cat: 'games', brand: 'Blizzard', title: 'Blizzard Entertainment', files: [['World_of_Warcraft_Midnight_Setup.exe', '96.30 GB'], ['Diablo_IV_Setup.exe', '82.10 GB'], ['Overwatch_2_Setup.exe', '44.60 GB']] },
+  'bethesda.net': { cat: 'games', brand: 'Bethesda', title: 'Bethesda.net', files: [['Starfield_Shattered_Space_Setup.exe', '101.20 GB'], ['Fallout_5_Setup.exe', '88.40 GB'], ['The_Elder_Scrolls_VI_Setup.exe', '94.70 GB']] },
+  'cdprojektred.com': { cat: 'games', brand: 'CD PROJEKT RED', title: 'CD PROJEKT RED', files: [['The_Witcher_4_Setup.exe', '91.30 GB'], ['Cyberpunk_2077_Setup.exe', '74.80 GB'], ['The_Witcher_3_NextGen_Setup.exe', '52.60 GB']] },
+  'minecraft.net': { cat: 'games', brand: 'Minecraft', title: 'Minecraft | Official Site', files: [['Minecraft_Java_Edition_Setup.exe', '1.20 GB'], ['Minecraft_Bedrock_Setup.exe', '1.80 GB'], ['Minecraft_Dungeons_2_Setup.exe', '6.40 GB']] },
+  'warnerbros.com': { cat: 'movies', brand: 'Warner Bros.', title: 'Warner Bros. | Official Site', files: [['Dune_Part_Three_2026_1080p.mp4', '3.40 GB'], ['The_Batman_Part_II_2026_1080p.mp4', '2.90 GB'], ['Mortal_Kombat_III_2026_1080p.mp4', '2.30 GB']] },
+  'universalpictures.com': { cat: 'movies', brand: 'Universal Pictures', title: 'Universal Pictures | Official Site', files: [['Jurassic_World_Rebirth_2026_1080p.mp4', '2.80 GB'], ['Shrek_5_2026_1080p.mp4', '1.90 GB'], ['The_Mummy_Returns_2026_1080p.mp4', '2.40 GB']] },
+  'sonypictures.com': { cat: 'movies', brand: 'Sony Pictures', title: 'Sony Pictures Entertainment', files: [['Spider_Man_Beyond_the_Spider_Verse_2026_1080p.mp4', '3.10 GB'], ['28_Years_Later_2026_1080p.mp4', '2.20 GB'], ['Karate_Kid_Legends_2026_1080p.mp4', '2.10 GB']] },
+  'disney.com': { cat: 'movies', brand: 'Disney', title: 'The Walt Disney Company', files: [['Avatar_Fire_and_Ash_2026_1080p.mp4', '4.20 GB'], ['Zootopia_2_2026_1080p.mp4', '2.60 GB'], ['Avengers_Doomsday_2026_1080p.mp4', '3.80 GB']] },
+  '20thcenturystudios.com': { cat: 'movies', brand: '20th Century Studios', title: '20th Century Studios', files: [['Predator_Badlands_2026_1080p.mp4', '2.50 GB'], ['Ice_Age_6_2026_1080p.mp4', '1.70 GB'], ['Alien_Romulus_2_2026_1080p.mp4', '2.60 GB']] },
+  'paramountpictures.com': { cat: 'movies', brand: 'Paramount Pictures', title: 'Paramount Pictures', files: [['Mission_Impossible_Final_Reckoning_2026_1080p.mp4', '3.00 GB'], ['Sonic_4_2026_1080p.mp4', '2.00 GB'], ['Star_Trek_4_2026_1080p.mp4', '2.40 GB']] },
+  'lionsgate.com': { cat: 'movies', brand: 'Lionsgate', title: 'Lionsgate | Official Site', files: [['John_Wick_Chapter_5_2026_1080p.mp4', '2.70 GB'], ['Saw_XI_2026_1080p.mp4', '1.90 GB'], ['The_Hunger_Games_Sunrise_2026_1080p.mp4', '2.30 GB']] },
+  'mgm.com': { cat: 'movies', brand: 'MGM', title: 'MGM | Official Site', files: [['James_Bond_007_2026_1080p.mp4', '3.20 GB'], ['Legally_Blonde_3_2026_1080p.mp4', '1.60 GB'], ['RoboCop_Returns_2026_1080p.mp4', '2.20 GB']] },
+  'netflix.com': { cat: 'movies', brand: 'Netflix', title: 'Netflix - Watch TV Shows Online, Watch Movies Online', files: [['Extraction_3_2026_1080p.mp4', '2.60 GB'], ['Wednesday_Season_3_4K.mp4', '6.20 GB'], ['Squid_Game_Season_4_1080p.mp4', '5.10 GB']] },
+  'primevideo.com': { cat: 'movies', brand: 'Prime Video', title: 'Prime Video', files: [['The_Boys_Season_5_1080p.mp4', '5.80 GB'], ['Fallout_Season_2_1080p.mp4', '5.20 GB'], ['Reacher_Season_4_1080p.mp4', '4.70 GB']] },
+  'pixar.com': { cat: 'movies', brand: 'Pixar', title: 'Pixar Animation Studios', files: [['Toy_Story_5_2026_1080p.mp4', '2.10 GB'], ['Inside_Out_3_2026_1080p.mp4', '2.00 GB'], ['Cars_4_2026_1080p.mp4', '1.80 GB']] },
+  'dreamworks.com': { cat: 'movies', brand: 'DreamWorks', title: 'DreamWorks Animation', files: [['Shrek_5_2026_1080p.mp4', '1.90 GB'], ['Kung_Fu_Panda_5_2026_1080p.mp4', '2.10 GB'], ['How_to_Train_Your_Dragon_Remake_2026_1080p.mp4', '2.30 GB']] },
+  'example.com': { cat: 'generic', brand: 'Example', title: 'Example Domain', files: [['example_site_dump.sql.gz', '212.40 MB'], ['users_table.csv', '18.20 MB']] },
+  'example.org': { cat: 'generic', brand: 'Example', title: 'Example Domain', files: [['example_org_backup.tar.gz', '96.30 MB'], ['users.sql.gz', '12.80 MB']] },
+  'example.net': { cat: 'generic', brand: 'Example', title: 'Example Domain', files: [['example_net_backup.tar.gz', '88.10 MB'], ['users.sql.gz', '9.60 MB']] },
+};
+
+const GOV_BRANDS = {
+  'whitehouse.gov': ['The White House', 'The White House'],
+  'fbi.gov': ['FBI', 'Federal Bureau of Investigation'],
+  'cia.gov': ['CIA', 'Central Intelligence Agency'],
+  'nsa.gov': ['NSA', 'National Security Agency'],
+  'nasa.gov': ['NASA', 'NASA'],
+  'irs.gov': ['IRS', 'Internal Revenue Service'],
+  'dhs.gov': ['DHS', 'Department of Homeland Security'],
+  'defense.gov': ['DoD', 'U.S. Department of Defense'],
+  'justice.gov': ['DOJ', 'Department of Justice'],
+  'state.gov': ['State Department', 'U.S. Department of State'],
+  'treasury.gov': ['Treasury', 'U.S. Department of the Treasury'],
+  'congress.gov': ['Congress.gov', 'Congress.gov | Library of Congress'],
+  'senate.gov': ['U.S. Senate', 'U.S. Senate'],
+  'house.gov': ['U.S. House', 'U.S. House of Representatives'],
+  'cdc.gov': ['CDC', 'Centers for Disease Control and Prevention'],
+  'fda.gov': ['FDA', 'U.S. Food and Drug Administration'],
+  'epa.gov': ['EPA', 'U.S. Environmental Protection Agency'],
+  'uscis.gov': ['USCIS', 'U.S. Citizenship and Immigration Services'],
+  'va.gov': ['VA', 'U.S. Department of Veterans Affairs'],
+  'ssa.gov': ['SSA', 'Social Security Administration'],
+  'usda.gov': ['USDA', 'U.S. Department of Agriculture'],
+  'energy.gov': ['Energy', 'U.S. Department of Energy'],
+  'education.gov': ['ED', 'U.S. Department of Education'],
+  'transportation.gov': ['DOT', 'U.S. Department of Transportation'],
+  'commerce.gov': ['Commerce', 'U.S. Department of Commerce'],
+  'interior.gov': ['Interior', 'U.S. Department of the Interior'],
+  'labor.gov': ['Labor', 'U.S. Department of Labor'],
+  'hud.gov': ['HUD', 'U.S. Department of Housing and Urban Development'],
+  'healthcare.gov': ['HealthCare.gov', 'HealthCare.gov'],
+  'sec.gov': ['SEC', 'U.S. Securities and Exchange Commission'],
+};
+
+const GOV_FILES = [
+  ['area51_inventory_2026.pdf', '148.20 MB', 'Area 51 inventory and hangar manifest'],
+  ['ufo_files_release_2026.zip', '2.14 GB', 'Unidentified aerial phenomena archive, release 14'],
+  ['irs_audit_database.sql', '486.70 MB', 'Audit case database, fiscal year 2026'],
+  ['secret_service_roster.csv', '12.40 MB', 'Protective operations personnel roster'],
+  ['election_integrity_backup.db', '3.71 GB', 'Election infrastructure integrity backup'],
+  ['pentagon_budget_2027.xlsx', '84.60 MB', 'Department of Defense budget request, FY 2027'],
+  ['nasa_artemis_telemetry.log', '1.02 GB', 'Artemis IV telemetry downlink log'],
+  ['cia_redacted_archive.pdf', '912.30 MB', 'Directorate of Operations archive, 1962-1979'],
+  ['no_fly_list.csv', '48.90 MB', 'Terrorist Screening Database export'],
+  ['whitehouse_visitor_logs.csv', '22.60 MB', 'Visitor access records, west wing'],
+  ['fema_continuity_plan.pdf', '64.80 MB', 'Continuity of Government operations plan'],
+  ['dhs_biometric_export.sql', '2.36 GB', 'Biometric identity management export'],
+];
 
 const KALI = {
   first: '<span class="pb">┌──(</span><span class="pu">root㉿kali</span><span class="pb">)-[</span><span class="pp">~</span><span class="pb">]</span>',
@@ -40,6 +126,7 @@ const state = {
   pwned: false,
   wiped: false,
   target: { ip: DEFAULT_TARGET_IP, host: DEFAULT_TARGET_HOST },
+  loot: null,
 };
 
 const kbd = document.getElementById('kbd');
@@ -351,6 +438,14 @@ function runCommand(cmd) {
       printTarget(rest);
       showPrompt();
       return;
+    case 'loot':
+      printLoot();
+      showPrompt();
+      return;
+    case 'get':
+      getLoot(rest);
+      showPrompt();
+      return;
     case 'exit':
     case 'logout':
       state.busy = true;
@@ -392,7 +487,9 @@ function printHelp() {
   line('<d>nullpoint toolkit - operator shortcuts</d>');
   line('  <c>recon</c>              network scan of the target         <d>(ghostrecon)</d>');
   line('  <c>breach</c>             exploit chain                      <d>(sqlhammer -&gt; keyhydra -&gt; shellforge)</d>');
-  line('  <c>web</c> &lt;domain&gt;      fake hack a website, random result <d>(aliases: site, hack)</d>');
+  line('  <c>web</c> &lt;domain&gt;      fake hack a known site, random result <d>(aliases: site, hack)</d>');
+  line('  <c>loot</c>               list files from the last website hack');
+  line('  <c>get</c> &lt;file&gt;        download a loot file <d>(empty exe, video, gov docs)</d>');
   line('  <c>wipe</c>               erase logs and history             <d>(blackout)</d>');
   line('  <c>demo</c>               full operation: recon + breach + wipe');
   line('  <c>target</c> [ip] [host] show or change the target');
@@ -777,7 +874,8 @@ async function cmdWipe(ctx) {
   line('<g>[+]</g> /root/.zsh_history             overwritten (3 passes)');
   line('<g>[+]</g> /root/.local/share/sqlhammer   session logs removed');
   line('<g>[+]</g> /root/.keyhydra                session logs removed');
-  line('<g>[+]</g> /root/loot                     removed (1.20 GiB)');
+  line(`<g>[+]</g> /root/loot                     removed${state.loot ? ` (${state.loot.items.length} files)` : ' (1.20 GiB)'}`);
+  state.loot = null;
   await ctx.wait(200);
   line('<g>[+]</g> shell history                  cleared');
   await ctx.wait(220);
@@ -797,6 +895,108 @@ async function cmdDemo(ctx) {
   await cmdWipe(ctx);
 }
 
+function lookupSite(domain) {
+  const parts = domain.split('.');
+  for (let i = 0; i < parts.length - 1; i++) {
+    const name = parts.slice(i).join('.');
+    const key = ALIASES[name] || name;
+    if (SITE_CATALOG[key]) return SITE_CATALOG[key];
+  }
+  if (/\.gov$/.test(domain)) {
+    let known = null;
+    for (let i = 0; i < parts.length - 1; i++) {
+      const name = parts.slice(i).join('.');
+      if (GOV_BRANDS[name]) {
+        known = GOV_BRANDS[name];
+        break;
+      }
+    }
+    const label = parts[0];
+    const brand = known ? known[0] : label.charAt(0).toUpperCase() + label.slice(1);
+    const title = known ? known[1] : `${brand} | U.S. Government`;
+    return { cat: 'gov', brand, title };
+  }
+  return null;
+}
+
+function govBody(name, subject) {
+  return [
+    'TOP SECRET // SI // NOFORN',
+    'UNITED STATES GOVERNMENT',
+    '',
+    `DOCUMENT: ${name}`,
+    `SUBJECT: ${subject}`,
+    'CLASSIFICATION: TOP SECRET',
+    'PAGES: 1 OF 1 (214 pages withheld)',
+    '',
+    '1. All operations described in this file remain classified',
+    '   under Executive Order 13526, Section 3.5.',
+    '2. Fiscal year 2027 budget allocation: $47,300,000,000.',
+    '3. Personnel listed in Appendix A have been reassigned.',
+    '4. Hangar 18 is not subject to the Freedom of Information Act.',
+    '5. [REDACTED]',
+    '6. [REDACTED]',
+    '',
+    'Unauthorized disclosure is punishable by up to 10 years.',
+    '',
+  ].join('\n');
+}
+
+function downloadFile(name, content, mime) {
+  const blob = new Blob([content], { type: mime });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 4000);
+  return blob.size;
+}
+
+function printLoot() {
+  const loot = state.loot;
+  if (!loot) {
+    line('<d>[i] no loot yet - hack a site first: web rockstargames.com</d>');
+    return;
+  }
+  line(`<g>[+]</g> loot from ${esc(loot.domain)} (${loot.items.length} files):`);
+  for (const it of loot.items) {
+    line(`      <a href="#" class="lootlink" data-loot="${esc(it.name)}">${esc(it.name)}</a>  <d>${esc(it.size)}</d>`);
+  }
+  line(`<d>download: get &lt;file&gt;   (example: get ${esc(loot.items[0].name)})</d>`);
+}
+
+function getLoot(raw) {
+  const loot = state.loot;
+  const name = raw.trim();
+  if (!loot) {
+    line('<y>[!]</y> no loot yet. hack a site first: web rockstargames.com');
+    return;
+  }
+  if (!name) {
+    line('<d>usage: get &lt;file&gt;   (loot lists files)</d>');
+    return;
+  }
+  const low = name.toLowerCase();
+  const item = loot.items.find((it) => it.name.toLowerCase() === low || it.name.toLowerCase() === low.replace(/^.*\//, ''));
+  if (!item) {
+    line(`get: ${esc(name)}: no such file in loot`);
+    line('<d>type "loot" to list files</d>');
+    return;
+  }
+  if (loot.kind === 'movie') {
+    line(`<b>[*]</b> launching media player: ${esc(item.name)} ...`);
+    window.open(RICKROLL, '_blank', 'noopener');
+    line(`<d>if nothing opened: <a class="lootlink" href="${RICKROLL}" target="_blank" rel="noopener">play ${esc(item.name)}</a></d>`);
+    return;
+  }
+  const isGov = loot.kind === 'gov';
+  const bytes = downloadFile(item.name, isGov ? item.body : '', isGov ? 'text/plain' : 'application/octet-stream');
+  line(`<g>[+]</g> saved: ${esc(item.name)} (${isGov ? bytes + ' bytes' : '0 bytes'})`);
+}
+
 async function cmdWeb(ctx, rawSite) {
   const domain = parseDomain(rawSite);
   if (!domain) {
@@ -804,30 +1004,41 @@ async function cmdWeb(ctx, rawSite) {
     line('<d>usage: web &lt;domain&gt;   example: web example.com</d>');
     return;
   }
-  const rng = mulberry32(hashStr(domain));
-  const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
-  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
-  const brandRaw = domain.split('.')[0].replace(/[-_]+/g, ' ').trim();
-  const brand = brandRaw.charAt(0).toUpperCase() + brandRaw.slice(1);
-  const slug = brandRaw.replace(/[^a-z0-9]/g, '') || 'site';
-  const ip = `${pick([104, 172, 45, 91, 185, 138, 151, 193, 213, 77])}.${int(8, 250)}.${int(1, 254)}.${int(2, 253)}`;
-  const ipv6 = `2606:4700:${int(1000, 4999).toString(16)}::${int(4096, 65535).toString(16)}:${int(4096, 65535).toString(16)}`;
-  const ns1 = pick(['ns1.cloud-dns.net', 'dns1.registrar-servers.com', 'ns1.digitalocean.com', 'ns1.hostinger.com', 'ns1.reg.ru']);
-  const ns2 = ns1.replace(/^(ns1|dns1)/, (m) => m.replace('1', '2'));
-  const registrar = pick(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.']);
-  const year = int(2013, 2023);
-  const month = pad2(int(1, 12));
-  const day = pad2(int(1, 28));
-  const expYear = new Date().getFullYear() + int(1, 4);
-  const server = pick(['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1']);
-  const powered = pick(['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET']);
-  const jq = pick(['3.6.4', '3.7.1', '1.12.4', '2.2.4']);
-  const title = pick([`${brand} - official site`, `${brand} | Home`, `${brand} - Login`, `${brand} Cloud Platform`]);
-
   line(`<w>[web]</w> analyzing ${domain} ...`);
   await ctx.wait(280);
   line('<b>[*]</b> resolving host ...');
   await ctx.wait(420);
+  const site = lookupSite(domain);
+  if (!site) {
+    line(`curl: (6) Could not resolve host: ${esc(domain)}`);
+    await ctx.wait(200);
+    line('<r>[!]</r> host not found');
+    line('<d>known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com</d>');
+    blank();
+    return;
+  }
+  const rng = mulberry32(hashStr(domain));
+  const int = (a, b) => a + Math.floor(rng() * (b - a + 1));
+  const pick = (arr) => arr[Math.floor(rng() * arr.length)];
+  const brandRaw = domain.split('.')[0].replace(/[-_]+/g, ' ').trim();
+  const slug = brandRaw.replace(/[^a-z0-9]/g, '') || 'site';
+  const brand = site.brand;
+  const ip = `${pick([104, 172, 45, 91, 185, 138, 151, 193, 213, 77])}.${int(8, 250)}.${int(1, 254)}.${int(2, 253)}`;
+  const ipv6 = `2606:4700:${int(1000, 4999).toString(16)}::${int(4096, 65535).toString(16)}:${int(4096, 65535).toString(16)}`;
+  const ns1 = pick(['ns1.cloud-dns.net', 'dns1.registrar-servers.com', 'ns1.digitalocean.com', 'ns1.hostinger.com', 'ns1.reg.ru']);
+  const ns2 = ns1.replace(/^(ns1|dns1)/, (m) => m.replace('1', '2'));
+  const registrar = site.cat === 'gov' ? 'Cybersecurity and Infrastructure Security Agency' : pick(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.']);
+  const year = site.cat === 'gov' ? int(1988, 2004) : int(2013, 2023);
+  const month = pad2(int(1, 12));
+  const day = pad2(int(1, 28));
+  const expYear = new Date().getFullYear() + int(1, 4);
+  const serverPool = site.cat === 'gov' ? ['nginx/1.24.0', 'Apache/2.4.58 (Ubuntu)', 'nginx/1.26.1', 'Apache/2.4.52 (Ubuntu)'] : ['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1'];
+  const poweredPool = site.cat === 'gov' ? ['Drupal 10', 'ASP.NET', 'Java/17', 'PHP/8.2.13'] : site.cat === 'games' ? ['PHP/8.2.13', 'Next.js', 'Node.js/20.11', 'Ruby 3.3'] : site.cat === 'movies' ? ['PHP/8.1.27', 'Ruby on Rails 7.1', 'Node.js/20.11', 'Django/4.2.9'] : ['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET'];
+  const server = pick(serverPool);
+  const powered = pick(poweredPool);
+  const jq = pick(['3.6.4', '3.7.1', '1.12.4', '2.2.4']);
+  const title = site.title;
+
   line(`    A      ${ip}`);
   await ctx.wait(110);
   line(`    AAAA   ${ipv6}`);
@@ -930,40 +1141,57 @@ async function cmdWeb(ctx, rawSite) {
   await ctx.wait(620);
   line('<g>[+]</g> root access confirmed (uid=0)');
   await ctx.wait(320);
-  line('<b>[*]</b> enumerating databases and backups ...');
-  await ctx.wait(520);
-  const dbName = `${slug.slice(0, 12)}_prod`;
-  const users = int(320, 98000);
-  const admins = int(1, 4);
-  line(`    database: ${dbName} (MySQL 8.0.36)`);
-  line('    tables: users, sessions, orders, payments, api_tokens');
-  line(`    users: ${users.toLocaleString('en-US')} rows (${admins} admin, ${int(2, 24)} editors)`);
-  await ctx.wait(380);
-  blank();
-  const totalMb = int(48, 420) + 0.37;
-  line(`<b>[*]</b> archiving /var/www/${slug} and ${dbName} ...`);
-  const dlRow = line('');
-  const dlStart = performance.now();
-  let lastTick = 0;
-  for (;;) {
-    const p = Math.min(1, (performance.now() - dlStart) / 3400);
-    dlRow.innerHTML = `<b>[*]</b> Downloaded ${(totalMb * p).toFixed(2)} MiB of ${totalMb.toFixed(2)} MiB (${(p * 100).toFixed(1)}%)`;
-    scrollBottom();
-    if (performance.now() - lastTick > 160) {
-      click(0.02, 0.65);
-      lastTick = performance.now();
+  const kind = site.cat === 'games' ? 'exe' : site.cat === 'movies' ? 'movie' : site.cat === 'gov' ? 'gov' : 'file';
+  let items = [];
+  if (site.cat === 'games') {
+    line('<b>[*]</b> locating game builds and installer depots ...');
+    await ctx.wait(520);
+    line('    storage: /mnt/builds/publishing (NFS 42 TB)');
+    line('    builds: 3 installers, 1 preload depot');
+    await ctx.wait(360);
+    items = site.files.map((f) => ({ name: f[0], size: f[1], body: '' }));
+  } else if (site.cat === 'movies') {
+    line('<b>[*]</b> locating media library and master files ...');
+    await ctx.wait(520);
+    line('    storage: /mnt/media/vault (NFS 180 TB)');
+    line('    library: 3 masters, 4K HDR, Dolby Vision');
+    await ctx.wait(360);
+    items = site.files.map((f) => ({ name: f[0], size: f[1], body: '' }));
+  } else if (site.cat === 'gov') {
+    line('<b>[*]</b> locating classified archives and databases ...');
+    await ctx.wait(520);
+    line('    storage: /srv/archives/classified (LUKS encrypted)');
+    const pool = GOV_FILES.slice();
+    const lrng = mulberry32(hashStr('loot:' + domain));
+    for (let i = 0; i < 4; i++) {
+      const f = pool.splice(Math.floor(lrng() * pool.length), 1)[0];
+      items.push({ name: f[0], size: f[1], body: govBody(f[0], f[2]) });
     }
-    if (p >= 1) break;
-    await ctx.wait(50 + Math.random() * 45);
+    line(`    vault: ${items.length} documents, 1 database dump`);
+    await ctx.wait(360);
+  } else {
+    line('<b>[*]</b> enumerating databases and backups ...');
+    await ctx.wait(520);
+    const dbName = `${slug.slice(0, 12)}_prod`;
+    const users = int(320, 98000);
+    const admins = int(1, 4);
+    line(`    database: ${dbName} (MySQL 8.0.36)`);
+    line('    tables: users, sessions, orders, payments, api_tokens');
+    line(`    users: ${users.toLocaleString('en-US')} rows (${admins} admin, ${int(2, 24)} editors)`);
+    await ctx.wait(380);
+    items = site.files.map((f) => ({ name: f[0], size: f[1], body: '' }));
   }
-  await ctx.wait(220);
-  const loot = `/root/loot/${domain}_${nowDate().slice(0, 10)}.tar.gz`;
-  line(`<g>[+]</g> saved: ${loot} (${totalMb.toFixed(2)} MiB)`);
-  await ctx.wait(260);
-  line(`<g>[+]</g> ${users.toLocaleString('en-US')} accounts, ${admins} admin hashes, ${int(3, 12)} API keys extracted`);
-  await ctx.wait(520);
+  state.loot = { domain, kind, items };
+  blank();
+  line(`<g>[+]</g> ${items.length} ${items.length === 1 ? 'file' : 'files'} staged in /root/loot:`);
+  for (const it of items) {
+    line(`      <a href="#" class="lootlink" data-loot="${esc(it.name)}">${esc(it.name)}</a>  <d>${esc(it.size)}</d>`);
+    await ctx.wait(120);
+  }
+  line(`<d>download: get &lt;file&gt;   (example: get ${esc(items[0].name)})</d>`);
+  await ctx.wait(380);
   await printBanner(ctx);
-  line(`<g>[+]</g> ${domain} pwned - loot saved to ${loot}`);
+  line(`<g>[+]</g> ${domain} pwned - ${items.length} ${items.length === 1 ? 'file' : 'files'} ready for download`);
   await ctx.wait(300);
   blank();
 }
@@ -980,6 +1208,18 @@ async function cmdStatus(ctx) {
   await ctx.wait(150);
   blank();
 }
+
+output.addEventListener('click', (e) => {
+  const a = e.target.closest ? e.target.closest('a.lootlink[data-loot]') : null;
+  if (!a || state.busy) return;
+  e.preventDefault();
+  const cmd = `get ${a.dataset.loot}`;
+  line(KALI.first);
+  line(KALI.sign + esc(cmd));
+  state.history.push(cmd);
+  getLoot(a.dataset.loot);
+  showPrompt();
+});
 
 document.addEventListener('pointerdown', () => {
   audioUnlocked = true;

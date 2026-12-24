@@ -16,12 +16,100 @@ LOCAL_IP = '10.10.14.5'
 LOOT_MIB = 1228.8
 SPEED = 0.02 if os.environ.get('NULLPOINT_FAST') == '1' else 1.0
 TTY = sys.stdout.isatty()
+RICKROLL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+LOOT_DIR = os.path.join(os.path.expanduser('~'), 'nullpoint-loot')
+
+ALIASES = {
+    'rockstar.com': 'rockstargames.com',
+    'disneyplus.com': 'disney.com',
+    'paramount.com': 'paramountpictures.com',
+}
+
+SITE_CATALOG = {
+    'rockstargames.com': ('games', 'Rockstar Games', 'Rockstar Games - Official Site', [('GTA6_PC_Setup.exe', '84.20 GB'), ('GTA_V_Enhanced_Setup.exe', '61.75 GB'), ('RDR2_Ultimate_Edition.exe', '43.10 GB')]),
+    'ea.com': ('games', 'EA', 'Electronic Arts - Official Site', [('FC26_Setup.exe', '52.40 GB'), ('Battlefield_6_Setup.exe', '71.30 GB'), ('The_Sims_5_Setup.exe', '18.20 GB')]),
+    'ubisoft.com': ('games', 'Ubisoft', 'Ubisoft | Official Site', [('Assassins_Creed_Shadows_Setup.exe', '68.50 GB'), ('Far_Cry_7_Setup.exe', '49.90 GB'), ('Rainbow_Six_Siege_X_Setup.exe', '61.20 GB')]),
+    'steampowered.com': ('games', 'Steam', 'Welcome to Steam', [('Counter_Strike_2_Setup.exe', '38.60 GB'), ('Elden_Ring_Complete_Edition_Setup.exe', '72.40 GB'), ('Cyberpunk_2077_Setup.exe', '74.80 GB')]),
+    'epicgames.com': ('games', 'Epic Games', 'Epic Games', [('Fortnite_Installer.exe', '41.30 GB'), ('Alan_Wake_2_Setup.exe', '68.90 GB'), ('Red_Dead_Redemption_2_Setup.exe', '119.60 GB')]),
+    'playstation.com': ('games', 'PlayStation', 'PlayStation Official Site', [('God_of_War_Ragnarok_PC_Setup.exe', '64.20 GB'), ('Spider_Man_2_PC_Setup.exe', '58.70 GB'), ('Ghost_of_Tsushima_PC_Setup.exe', '47.30 GB')]),
+    'xbox.com': ('games', 'Xbox', 'Xbox Official Site', [('Halo_Infinite_Setup.exe', '52.10 GB'), ('Forza_Horizon_6_Setup.exe', '78.40 GB'), ('Starfield_Setup.exe', '101.20 GB')]),
+    'nintendo.com': ('games', 'Nintendo', 'Nintendo Official Site', [('Zelda_Tears_of_the_Kingdom_PC.exe', '16.40 GB'), ('Mario_Kart_9_Setup.exe', '12.80 GB'), ('Pokemon_Legends_ZA_PC.exe', '14.30 GB')]),
+    'riotgames.com': ('games', 'Riot Games', 'Riot Games', [('League_of_Legends_Setup.exe', '34.70 GB'), ('Valorant_Setup.exe', '28.90 GB'), ('2XKO_Setup.exe', '31.50 GB')]),
+    'blizzard.com': ('games', 'Blizzard', 'Blizzard Entertainment', [('World_of_Warcraft_Midnight_Setup.exe', '96.30 GB'), ('Diablo_IV_Setup.exe', '82.10 GB'), ('Overwatch_2_Setup.exe', '44.60 GB')]),
+    'bethesda.net': ('games', 'Bethesda', 'Bethesda.net', [('Starfield_Shattered_Space_Setup.exe', '101.20 GB'), ('Fallout_5_Setup.exe', '88.40 GB'), ('The_Elder_Scrolls_VI_Setup.exe', '94.70 GB')]),
+    'cdprojektred.com': ('games', 'CD PROJEKT RED', 'CD PROJEKT RED', [('The_Witcher_4_Setup.exe', '91.30 GB'), ('Cyberpunk_2077_Setup.exe', '74.80 GB'), ('The_Witcher_3_NextGen_Setup.exe', '52.60 GB')]),
+    'minecraft.net': ('games', 'Minecraft', 'Minecraft | Official Site', [('Minecraft_Java_Edition_Setup.exe', '1.20 GB'), ('Minecraft_Bedrock_Setup.exe', '1.80 GB'), ('Minecraft_Dungeons_2_Setup.exe', '6.40 GB')]),
+    'warnerbros.com': ('movies', 'Warner Bros.', 'Warner Bros. | Official Site', [('Dune_Part_Three_2026_1080p.mp4', '3.40 GB'), ('The_Batman_Part_II_2026_1080p.mp4', '2.90 GB'), ('Mortal_Kombat_III_2026_1080p.mp4', '2.30 GB')]),
+    'universalpictures.com': ('movies', 'Universal Pictures', 'Universal Pictures | Official Site', [('Jurassic_World_Rebirth_2026_1080p.mp4', '2.80 GB'), ('Shrek_5_2026_1080p.mp4', '1.90 GB'), ('The_Mummy_Returns_2026_1080p.mp4', '2.40 GB')]),
+    'sonypictures.com': ('movies', 'Sony Pictures', 'Sony Pictures Entertainment', [('Spider_Man_Beyond_the_Spider_Verse_2026_1080p.mp4', '3.10 GB'), ('28_Years_Later_2026_1080p.mp4', '2.20 GB'), ('Karate_Kid_Legends_2026_1080p.mp4', '2.10 GB')]),
+    'disney.com': ('movies', 'Disney', 'The Walt Disney Company', [('Avatar_Fire_and_Ash_2026_1080p.mp4', '4.20 GB'), ('Zootopia_2_2026_1080p.mp4', '2.60 GB'), ('Avengers_Doomsday_2026_1080p.mp4', '3.80 GB')]),
+    '20thcenturystudios.com': ('movies', '20th Century Studios', '20th Century Studios', [('Predator_Badlands_2026_1080p.mp4', '2.50 GB'), ('Ice_Age_6_2026_1080p.mp4', '1.70 GB'), ('Alien_Romulus_2_2026_1080p.mp4', '2.60 GB')]),
+    'paramountpictures.com': ('movies', 'Paramount Pictures', 'Paramount Pictures', [('Mission_Impossible_Final_Reckoning_2026_1080p.mp4', '3.00 GB'), ('Sonic_4_2026_1080p.mp4', '2.00 GB'), ('Star_Trek_4_2026_1080p.mp4', '2.40 GB')]),
+    'lionsgate.com': ('movies', 'Lionsgate', 'Lionsgate | Official Site', [('John_Wick_Chapter_5_2026_1080p.mp4', '2.70 GB'), ('Saw_XI_2026_1080p.mp4', '1.90 GB'), ('The_Hunger_Games_Sunrise_2026_1080p.mp4', '2.30 GB')]),
+    'mgm.com': ('movies', 'MGM', 'MGM | Official Site', [('James_Bond_007_2026_1080p.mp4', '3.20 GB'), ('Legally_Blonde_3_2026_1080p.mp4', '1.60 GB'), ('RoboCop_Returns_2026_1080p.mp4', '2.20 GB')]),
+    'netflix.com': ('movies', 'Netflix', 'Netflix - Watch TV Shows Online, Watch Movies Online', [('Extraction_3_2026_1080p.mp4', '2.60 GB'), ('Wednesday_Season_3_4K.mp4', '6.20 GB'), ('Squid_Game_Season_4_1080p.mp4', '5.10 GB')]),
+    'primevideo.com': ('movies', 'Prime Video', 'Prime Video', [('The_Boys_Season_5_1080p.mp4', '5.80 GB'), ('Fallout_Season_2_1080p.mp4', '5.20 GB'), ('Reacher_Season_4_1080p.mp4', '4.70 GB')]),
+    'pixar.com': ('movies', 'Pixar', 'Pixar Animation Studios', [('Toy_Story_5_2026_1080p.mp4', '2.10 GB'), ('Inside_Out_3_2026_1080p.mp4', '2.00 GB'), ('Cars_4_2026_1080p.mp4', '1.80 GB')]),
+    'dreamworks.com': ('movies', 'DreamWorks', 'DreamWorks Animation', [('Shrek_5_2026_1080p.mp4', '1.90 GB'), ('Kung_Fu_Panda_5_2026_1080p.mp4', '2.10 GB'), ('How_to_Train_Your_Dragon_Remake_2026_1080p.mp4', '2.30 GB')]),
+    'example.com': ('generic', 'Example', 'Example Domain', [('example_site_dump.sql.gz', '212.40 MB'), ('users_table.csv', '18.20 MB')]),
+    'example.org': ('generic', 'Example', 'Example Domain', [('example_org_backup.tar.gz', '96.30 MB'), ('users.sql.gz', '12.80 MB')]),
+    'example.net': ('generic', 'Example', 'Example Domain', [('example_net_backup.tar.gz', '88.10 MB'), ('users.sql.gz', '9.60 MB')]),
+}
+
+GOV_BRANDS = {
+    'whitehouse.gov': ('The White House', 'The White House'),
+    'fbi.gov': ('FBI', 'Federal Bureau of Investigation'),
+    'cia.gov': ('CIA', 'Central Intelligence Agency'),
+    'nsa.gov': ('NSA', 'National Security Agency'),
+    'nasa.gov': ('NASA', 'NASA'),
+    'irs.gov': ('IRS', 'Internal Revenue Service'),
+    'dhs.gov': ('DHS', 'Department of Homeland Security'),
+    'defense.gov': ('DoD', 'U.S. Department of Defense'),
+    'justice.gov': ('DOJ', 'Department of Justice'),
+    'state.gov': ('State Department', 'U.S. Department of State'),
+    'treasury.gov': ('Treasury', 'U.S. Department of the Treasury'),
+    'congress.gov': ('Congress.gov', 'Congress.gov | Library of Congress'),
+    'senate.gov': ('U.S. Senate', 'U.S. Senate'),
+    'house.gov': ('U.S. House', 'U.S. House of Representatives'),
+    'cdc.gov': ('CDC', 'Centers for Disease Control and Prevention'),
+    'fda.gov': ('FDA', 'U.S. Food and Drug Administration'),
+    'epa.gov': ('EPA', 'U.S. Environmental Protection Agency'),
+    'uscis.gov': ('USCIS', 'U.S. Citizenship and Immigration Services'),
+    'va.gov': ('VA', 'U.S. Department of Veterans Affairs'),
+    'ssa.gov': ('SSA', 'Social Security Administration'),
+    'usda.gov': ('USDA', 'U.S. Department of Agriculture'),
+    'energy.gov': ('Energy', 'U.S. Department of Energy'),
+    'education.gov': ('ED', 'U.S. Department of Education'),
+    'transportation.gov': ('DOT', 'U.S. Department of Transportation'),
+    'commerce.gov': ('Commerce', 'U.S. Department of Commerce'),
+    'interior.gov': ('Interior', 'U.S. Department of the Interior'),
+    'labor.gov': ('Labor', 'U.S. Department of Labor'),
+    'hud.gov': ('HUD', 'U.S. Department of Housing and Urban Development'),
+    'healthcare.gov': ('HealthCare.gov', 'HealthCare.gov'),
+    'sec.gov': ('SEC', 'U.S. Securities and Exchange Commission'),
+}
+
+GOV_FILES = [
+    ('area51_inventory_2026.pdf', '148.20 MB', 'Area 51 inventory and hangar manifest'),
+    ('ufo_files_release_2026.zip', '2.14 GB', 'Unidentified aerial phenomena archive, release 14'),
+    ('irs_audit_database.sql', '486.70 MB', 'Audit case database, fiscal year 2026'),
+    ('secret_service_roster.csv', '12.40 MB', 'Protective operations personnel roster'),
+    ('election_integrity_backup.db', '3.71 GB', 'Election infrastructure integrity backup'),
+    ('pentagon_budget_2027.xlsx', '84.60 MB', 'Department of Defense budget request, FY 2027'),
+    ('nasa_artemis_telemetry.log', '1.02 GB', 'Artemis IV telemetry downlink log'),
+    ('cia_redacted_archive.pdf', '912.30 MB', 'Directorate of Operations archive, 1962-1979'),
+    ('no_fly_list.csv', '48.90 MB', 'Terrorist Screening Database export'),
+    ('whitehouse_visitor_logs.csv', '22.60 MB', 'Visitor access records, west wing'),
+    ('fema_continuity_plan.pdf', '64.80 MB', 'Continuity of Government operations plan'),
+    ('dhs_biometric_export.sql', '2.36 GB', 'Biometric identity management export'),
+]
 
 STATE = {
     'ip': DEFAULT_TARGET_IP,
     'host': DEFAULT_TARGET_HOST,
     'pwned': False,
     'wiped': False,
+    'loot': None,
 }
 
 GLYPHS = {
@@ -443,7 +531,8 @@ def cmd_wipe():
     print(green('[+]') + ' /root/.zsh_history             overwritten (3 passes)')
     print(green('[+]') + ' /root/.local/share/sqlhammer   session logs removed')
     print(green('[+]') + ' /root/.keyhydra                session logs removed')
-    print(green('[+]') + ' /root/loot                     removed (1.20 GiB)')
+    print(green('[+]') + ' /root/loot                     removed' + (f' ({len(STATE["loot"]["items"])} files)' if STATE['loot'] else ' (1.20 GiB)'))
+    STATE['loot'] = None
     wait(0.2)
     print(green('[+]') + ' shell history                  cleared')
     wait(0.22)
@@ -483,11 +572,114 @@ def cmd_status():
     print()
 
 
+def lookup_site(domain):
+    parts = domain.split('.')
+    for i in range(len(parts) - 1):
+        name = '.'.join(parts[i:])
+        entry = SITE_CATALOG.get(ALIASES.get(name, name))
+        if entry:
+            return {'cat': entry[0], 'brand': entry[1], 'title': entry[2], 'files': entry[3]}
+    if domain.endswith('.gov'):
+        known = None
+        for i in range(len(parts) - 1):
+            name = '.'.join(parts[i:])
+            if name in GOV_BRANDS:
+                known = GOV_BRANDS[name]
+                break
+        label = parts[0]
+        if known:
+            brand, title = known
+        else:
+            brand = label[:1].upper() + label[1:]
+            title = f'{brand} | U.S. Government'
+        return {'cat': 'gov', 'brand': brand, 'title': title, 'files': None}
+    return None
+
+
+def gov_body(name, subject):
+    return '\n'.join([
+        'TOP SECRET // SI // NOFORN',
+        'UNITED STATES GOVERNMENT',
+        '',
+        f'DOCUMENT: {name}',
+        f'SUBJECT: {subject}',
+        'CLASSIFICATION: TOP SECRET',
+        'PAGES: 1 OF 1 (214 pages withheld)',
+        '',
+        '1. All operations described in this file remain classified',
+        '   under Executive Order 13526, Section 3.5.',
+        '2. Fiscal year 2027 budget allocation: $47,300,000,000.',
+        '3. Personnel listed in Appendix A have been reassigned.',
+        '4. Hangar 18 is not subject to the Freedom of Information Act.',
+        '5. [REDACTED]',
+        '6. [REDACTED]',
+        '',
+        'Unauthorized disclosure is punishable by up to 10 years.',
+        '',
+    ])
+
+
+def show_loot():
+    loot = STATE['loot']
+    if not loot:
+        print(dim('[i] no loot yet - hack a site first: web rockstargames.com'))
+        return
+    print(green('[+]') + f' loot from {loot["domain"]} ({len(loot["items"])} files):')
+    for it in loot['items']:
+        print(f'      {it["name"]:<38} {it["size"]}')
+    print(dim(f'download: get <file>   (example: get {loot["items"][0]["name"]})'))
+
+
+def cmd_get(rest):
+    name = rest.strip()
+    loot = STATE['loot']
+    if not loot:
+        print(yellow('[!]') + ' no loot yet. hack a site first: web rockstargames.com')
+        return
+    if not name:
+        print(dim('usage: get <file>   (loot lists files)'))
+        return
+    low = name.lower()
+    item = None
+    for it in loot['items']:
+        if it['name'].lower() == low or it['name'].lower() == low.rsplit('/', 1)[-1]:
+            item = it
+            break
+    if not item:
+        print(f'get: {name}: no such file in loot')
+        print(dim('type "loot" to list files'))
+        return
+    if loot['kind'] == 'movie':
+        print(blue('[*]') + f' launching media player: {item["name"]} ...')
+        print(RICKROLL)
+        if TTY and os.environ.get('TERMUX_VERSION') and shutil.which('termux-open-url'):
+            os.system('termux-open-url ' + RICKROLL)
+        return
+    os.makedirs(LOOT_DIR, exist_ok=True)
+    path = os.path.join(LOOT_DIR, os.path.basename(item['name']))
+    data = item['body'].encode('utf-8') if loot['kind'] == 'gov' else b''
+    with open(path, 'wb') as f:
+        f.write(data)
+    print(green('[+]') + f' saved: {path} ({len(data)} bytes)')
+
+
 def cmd_web(rest):
     domain = parse_domain(rest)
     if not domain:
         print(yellow('[!]') + ' invalid domain')
         print(dim('usage: web <domain>   example: web example.com'))
+        return
+    print(white('[web]') + f' analyzing {domain} ...')
+    wait(0.28)
+    print(blue('[*]') + ' resolving host ...')
+    wait(0.42)
+    site = lookup_site(domain)
+    if not site:
+        print(f'curl: (6) Could not resolve host: {domain}')
+        wait(0.2)
+        print(red('[!]') + ' host not found')
+        print(dim('known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com'))
+        print()
         return
     rng = random.Random(hash_str(domain))
 
@@ -498,26 +690,33 @@ def cmd_web(rest):
         return arr[int(rng.random() * len(arr))]
 
     brand_raw = re.sub(r'[-_]+', ' ', domain.split('.')[0]).strip()
-    brand = brand_raw[:1].upper() + brand_raw[1:]
     slug = re.sub(r'[^a-z0-9]', '', brand_raw) or 'site'
+    brand = site['brand']
     ip = f'{rp([104, 172, 45, 91, 185, 138, 151, 193, 213, 77])}.{ri(8, 250)}.{ri(1, 254)}.{ri(2, 253)}'
     ipv6 = f'2606:4700:{ri(1000, 4999):x}::{ri(4096, 65535):x}:{ri(4096, 65535):x}'
     ns1 = rp(['ns1.cloud-dns.net', 'dns1.registrar-servers.com', 'ns1.digitalocean.com', 'ns1.hostinger.com', 'ns1.reg.ru'])
     ns2 = re.sub(r'^(ns1|dns1)', lambda m: m.group(0).replace('1', '2'), ns1)
-    registrar = rp(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.'])
-    year = ri(2013, 2023)
+    registrar = 'Cybersecurity and Infrastructure Security Agency' if site['cat'] == 'gov' else rp(['NameCheap, Inc.', 'Cloudflare, Inc.', 'GoDaddy.com, LLC', 'REG.RU LLC', 'Hostinger operations, UAB', 'Tucows Domains Inc.'])
+    year = ri(1988, 2004) if site['cat'] == 'gov' else ri(2013, 2023)
     month = f'{ri(1, 12):02d}'
     day = f'{ri(1, 28):02d}'
     exp_year = time.localtime().tm_year + ri(1, 4)
-    server = rp(['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1'])
-    powered = rp(['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET'])
+    if site['cat'] == 'gov':
+        server_pool = ['nginx/1.24.0', 'Apache/2.4.58 (Ubuntu)', 'nginx/1.26.1', 'Apache/2.4.52 (Ubuntu)']
+        powered_pool = ['Drupal 10', 'ASP.NET', 'Java/17', 'PHP/8.2.13']
+    else:
+        server_pool = ['nginx/1.24.0', 'nginx/1.26.1', 'Apache/2.4.58 (Ubuntu)', 'openresty/1.25.3.1', 'Apache/2.4.52 (Ubuntu)', 'nginx/1.22.1']
+        if site['cat'] == 'games':
+            powered_pool = ['PHP/8.2.13', 'Next.js', 'Node.js/20.11', 'Ruby 3.3']
+        elif site['cat'] == 'movies':
+            powered_pool = ['PHP/8.1.27', 'Ruby on Rails 7.1', 'Node.js/20.11', 'Django/4.2.9']
+        else:
+            powered_pool = ['PHP/8.2.13', 'PHP/8.1.27', 'PHP/8.3.2', 'Express', 'Django/4.2.9', 'ASP.NET']
+    server = rp(server_pool)
+    powered = rp(powered_pool)
     jq = rp(['3.6.4', '3.7.1', '1.12.4', '2.2.4'])
-    title = rp([f'{brand} - official site', f'{brand} | Home', f'{brand} - Login', f'{brand} Cloud Platform'])
+    title = site['title']
 
-    print(white('[web]') + f' analyzing {domain} ...')
-    wait(0.28)
-    print(blue('[*]') + ' resolving host ...')
-    wait(0.42)
     print(f'    A      {ip}')
     wait(0.11)
     print(f'    AAAA   {ipv6}')
@@ -626,27 +825,54 @@ def cmd_web(rest):
     wait(0.62)
     print(green('[+]') + ' root access confirmed (uid=0)')
     wait(0.32)
-    print(blue('[*]') + ' enumerating databases and backups ...')
-    wait(0.52)
-    db_name = f'{slug[:12]}_prod'
-    users = ri(320, 98000)
-    admins = ri(1, 4)
-    print(f'    database: {db_name} (MySQL 8.0.36)')
-    print('    tables: users, sessions, orders, payments, api_tokens')
-    print(f'    users: {users:,} rows ({admins} admin, {ri(2, 24)} editors)')
-    wait(0.38)
+    loot_kind = {'games': 'exe', 'movies': 'movie', 'gov': 'gov'}.get(site['cat'], 'file')
+    items = []
+    if site['cat'] == 'games':
+        print(blue('[*]') + ' locating game builds and installer depots ...')
+        wait(0.52)
+        print('    storage: /mnt/builds/publishing (NFS 42 TB)')
+        print('    builds: 3 installers, 1 preload depot')
+        wait(0.36)
+        items = [{'name': f[0], 'size': f[1], 'body': ''} for f in site['files']]
+    elif site['cat'] == 'movies':
+        print(blue('[*]') + ' locating media library and master files ...')
+        wait(0.52)
+        print('    storage: /mnt/media/vault (NFS 180 TB)')
+        print('    library: 3 masters, 4K HDR, Dolby Vision')
+        wait(0.36)
+        items = [{'name': f[0], 'size': f[1], 'body': ''} for f in site['files']]
+    elif site['cat'] == 'gov':
+        print(blue('[*]') + ' locating classified archives and databases ...')
+        wait(0.52)
+        print('    storage: /srv/archives/classified (LUKS encrypted)')
+        lrng = random.Random(hash_str('loot:' + domain))
+        pool = list(GOV_FILES)
+        for _ in range(min(4, len(pool))):
+            f = pool.pop(int(lrng.random() * len(pool)))
+            items.append({'name': f[0], 'size': f[1], 'body': gov_body(f[0], f[2])})
+        print(f'    vault: {len(items)} documents, 1 database dump')
+        wait(0.36)
+    else:
+        print(blue('[*]') + ' enumerating databases and backups ...')
+        wait(0.52)
+        db_name = f'{slug[:12]}_prod'
+        users = ri(320, 98000)
+        admins = ri(1, 4)
+        print(f'    database: {db_name} (MySQL 8.0.36)')
+        print('    tables: users, sessions, orders, payments, api_tokens')
+        print(f'    users: {users:,} rows ({admins} admin, {ri(2, 24)} editors)')
+        wait(0.38)
+        items = [{'name': f[0], 'size': f[1], 'body': ''} for f in site['files']]
+    STATE['loot'] = {'domain': domain, 'kind': loot_kind, 'items': items}
     print()
-    total_mb = ri(48, 420) + 0.37
-    print(blue('[*]') + f' archiving /var/www/{slug} and {db_name} ...')
-    download_progress(total_mb, 3.4)
-    wait(0.22)
-    loot = f'/root/loot/{domain}_{now_date()[:10]}.tar.gz'
-    print(green('[+]') + f' saved: {loot} ({total_mb:.2f} MiB)')
-    wait(0.26)
-    print(green('[+]') + f' {users:,} accounts, {admins} admin hashes, {ri(3, 12)} API keys extracted')
-    wait(0.52)
+    print(green('[+]') + f' {len(items)} files staged in /root/loot:')
+    for it in items:
+        print(f'      {it["name"]:<38} {it["size"]}')
+        wait(0.12)
+    print(dim(f'download: get <file>   (example: get {items[0]["name"]})'))
+    wait(0.38)
     print_banner()
-    print(green('[+]') + f' {domain} pwned - loot saved to {loot}')
+    print(green('[+]') + f' {domain} pwned - {len(items)} files ready for download')
     wait(0.3)
     print()
 
@@ -655,7 +881,9 @@ def print_help():
     print(dim('nullpoint toolkit - operator shortcuts'))
     print('  ' + cyan('recon') + '              network scan of the target         ' + dim('(ghostrecon)'))
     print('  ' + cyan('breach') + '             exploit chain                      ' + dim('(sqlhammer -> keyhydra -> shellforge)'))
-    print('  ' + cyan('web') + ' <domain>       fake hack a website, random result ' + dim('(aliases: site, hack)'))
+    print('  ' + cyan('web') + ' <domain>       fake hack a known site, random result ' + dim('(aliases: site, hack)'))
+    print('  ' + cyan('loot') + '               list files from the last website hack')
+    print('  ' + cyan('get') + ' <file>         download a loot file (empty exe, video, gov docs)')
     print('  ' + cyan('wipe') + '               erase logs and history             ' + dim('(blackout)'))
     print('  ' + cyan('demo') + '               full operation: recon + breach + wipe')
     print('  ' + cyan('target') + ' [ip] [host] show or change the target')
@@ -682,6 +910,12 @@ def run_command(cmd):
         return True
     if c == 'target':
         cmd_target(rest)
+        return True
+    if c == 'loot':
+        show_loot()
+        return True
+    if c == 'get':
+        cmd_get(rest)
         return True
     if c == 'whoami':
         print('root')
@@ -747,10 +981,10 @@ def main():
     if '-h' in args or '--help' in args:
         print('NULLPOINT - fake hacking toolkit (simulation only)')
         print('usage: nullpoint [--help] [--version]')
-        print('commands: help, target, recon, breach, web <domain>, wipe, demo, status, clear, exit')
+        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, wipe, demo, status, clear, exit')
         return
     if '--version' in args:
-        print('nullpoint 1.1')
+        print('nullpoint 1.2')
         return
     main_loop()
 

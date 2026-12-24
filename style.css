@@ -136,6 +136,15 @@ body { overflow: hidden; }
 .line d { color: var(--dim); }
 .line w { color: var(--white); font-weight: 700; }
 
+.lootlink {
+  color: var(--cyan);
+  text-decoration: underline dotted;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+
+.lootlink:hover { color: var(--white); }
+
 .cursor {
   display: inline-block;
   width: 0.62em;
