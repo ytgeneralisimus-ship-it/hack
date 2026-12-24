@@ -2479,6 +2479,11 @@ function runCommand(cmd) {
   if (runRealCommand(first, rest)) return;
 
   switch (first) {
+    case 'update':
+      line('<y>[*]</y> the web terminal cannot update files on this device');
+      line('<d>on PC or Termux run: nullpoint update   (the launcher updates itself every 6 hours)</d>');
+      showPrompt();
+      return;
     case 'clear':
       output.innerHTML = '';
       showPrompt();
@@ -2599,6 +2604,7 @@ function printHelp() {
   line('  <c>demo</c>               full operation: recon + breach + wipe');
   line('  <c>target</c> [ip] [host] show or change the target');
   line('  <c>status</c>             operation summary                  <d>(opstat)</d>');
+  line('  <c>update</c>             update NULLPOINT on PC or Termux  <d>(nullpoint update)</d>');
   line('  <c>clear</c>              clear the terminal');
   line('  <c>help</c>               this list');
   blank();

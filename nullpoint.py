@@ -11,6 +11,10 @@ import json
 import shlex
 import difflib
 import subprocess
+import tarfile
+import tempfile
+import urllib.error
+import urllib.request
 
 if os.name == 'nt':
     os.system('')
@@ -23,6 +27,16 @@ SPEED = 0.02 if os.environ.get('NULLPOINT_FAST') == '1' else 1.0
 TTY = sys.stdout.isatty()
 RICKROLL = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 LOOT_DIR = os.path.join(os.path.expanduser('~'), 'nullpoint-loot')
+APP_DIR = os.path.dirname(os.path.abspath(__file__))
+UPDATE_REPO = 'ytgeneralisimus-ship-it/hack'
+UPDATE_REF_MAIN = 'main'
+UPDATE_REF_FALLBACK = 'freebuff/17f58fe034e2577cc53b3ec1'
+UPDATE_BASE = 'https://github.com'
+UPDATE_RAW_BASE = 'https://raw.githubusercontent.com'
+UPDATE_API_BASE = 'https://api.github.com'
+UPDATE_STATE = os.path.join(os.path.expanduser('~'), '.nullpoint', 'update.json')
+UPDATE_EVERY = 6 * 3600
+UPDATE_SKIP = {'bot.json', 'update.json', '.installed'}
 
 ALIASES = {
     'rockstar.com': 'rockstargames.com',
@@ -5170,6 +5184,207 @@ def cmd_bot(rest):
     bot_help()
 
 
+def http_open(url, timeout=4, headers=None, method=None):
+    req = urllib.request.Request(url, headers=headers or {}, method=method)
+    req.add_header('User-Agent', 'nullpoint-updater')
+    return urllib.request.urlopen(req, timeout=timeout)
+
+
+def load_update_state():
+    try:
+        with open(UPDATE_STATE, 'r', encoding='utf-8') as fh:
+            data = json.load(fh)
+        return data if isinstance(data, dict) else {}
+    except Exception:
+        return {}
+
+
+def save_update_state(data):
+    try:
+        os.makedirs(os.path.dirname(UPDATE_STATE), exist_ok=True)
+        with open(UPDATE_STATE, 'w', encoding='utf-8') as fh:
+            json.dump(data, fh)
+    except Exception:
+        pass
+
+
+def update_ref_from_remote(cached=None):
+    env = os.environ.get('NULLPOINT_REF', '').strip()
+    if env:
+        return env
+    url = f'{UPDATE_RAW_BASE}/{UPDATE_REPO}/{UPDATE_REF_MAIN}/index.html'
+    try:
+        with http_open(url, timeout=3, method='HEAD') as resp:
+            if getattr(resp, 'status', 200) == 200:
+                return UPDATE_REF_MAIN
+    except urllib.error.HTTPError as exc:
+        if exc.code != 404:
+            return cached or None
+    except Exception:
+        return cached or None
+    return UPDATE_REF_FALLBACK
+
+
+def remote_update_sha(ref):
+    url = f'{UPDATE_API_BASE}/repos/{UPDATE_REPO}/commits/{ref}'
+    with http_open(url, timeout=6, headers={'Accept': 'application/vnd.github.sha'}) as resp:
+        text = resp.read().decode('utf-8', 'replace').strip()
+    if text.startswith('{'):
+        return str(json.loads(text).get('sha', '')).strip()
+    return text.split()[0] if text else ''
+
+
+def download_update(ref):
+    tmp = tempfile.mkdtemp(prefix='nullpoint-upd-')
+    tar_path = os.path.join(tmp, 'src.tar.gz')
+    url = f'{UPDATE_BASE}/{UPDATE_REPO}/archive/refs/heads/{ref}.tar.gz'
+    try:
+        with http_open(url, timeout=30) as resp, open(tar_path, 'wb') as fh:
+            shutil.copyfileobj(resp, fh)
+        files = os.path.join(tmp, 'files')
+        os.makedirs(files)
+        with tarfile.open(tar_path, 'r:gz') as tf:
+            for member in tf.getmembers():
+                if not member.isfile():
+                    continue
+                parts = member.name.split('/')
+                if len(parts) < 2:
+                    continue
+                rel = '/'.join(parts[1:])
+                if not rel or rel.startswith('/') or '..' in rel.split('/') or rel in UPDATE_SKIP:
+                    continue
+                target = os.path.join(files, rel)
+                os.makedirs(os.path.dirname(target), exist_ok=True)
+                src = tf.extractfile(member)
+                if src is None:
+                    continue
+                with open(target, 'wb') as out:
+                    shutil.copyfileobj(src, out)
+        if not os.path.isfile(os.path.join(files, 'nullpoint.py')) or not os.path.isfile(os.path.join(files, 'index.html')):
+            raise RuntimeError('archive has no app files')
+        return tmp, files
+    except Exception:
+        shutil.rmtree(tmp, ignore_errors=True)
+        raise
+
+
+def install_update(files):
+    for root, dirs, names in os.walk(files):
+        rel_root = os.path.relpath(root, files)
+        for name in names:
+            if rel_root == '.' and name in UPDATE_SKIP:
+                continue
+            src = os.path.join(root, name)
+            dst_dir = APP_DIR if rel_root == '.' else os.path.join(APP_DIR, rel_root)
+            os.makedirs(dst_dir, exist_ok=True)
+            shutil.copy2(src, os.path.join(dst_dir, name))
+    for name in ('nullpoint.py', 'install.sh'):
+        path = os.path.join(APP_DIR, name)
+        if os.path.exists(path):
+            try:
+                os.chmod(path, os.stat(path).st_mode | 0o111)
+            except Exception:
+                pass
+
+
+def run_update(check_only=False, auto=False):
+    state = load_update_state()
+    ref = update_ref_from_remote(state.get('ref'))
+    state['checked'] = time.time()
+    if not ref:
+        save_update_state(state)
+        if not auto:
+            print(red('[!]') + ' update check failed: cannot reach GitHub')
+        return False
+    try:
+        sha = remote_update_sha(ref)
+    except Exception:
+        sha = ''
+    if not sha:
+        save_update_state(state)
+        if not auto:
+            print(red('[!]') + ' update check failed: cannot reach GitHub')
+        return False
+    state['ref'] = ref
+    state['remote'] = sha
+    save_update_state(state)
+    current = state.get('installed') if state.get('installed_ref') == ref else None
+    if current == sha:
+        if not auto:
+            print(green('[+]') + f' already up to date ({ref} {sha[:7]})')
+        return False
+    if check_only:
+        print(yellow('[*]') + f' update available: {ref} {sha[:7]}')
+        print(dim('install it with: nullpoint update'))
+        return True
+    print(blue('[*]') + f' installing update {ref} {sha[:7]} ...')
+    tmp = ''
+    try:
+        tmp, files = download_update(ref)
+        install_update(files)
+    except Exception as exc:
+        if not auto:
+            print(red('[!]') + f' update failed: {exc}')
+        return False
+    finally:
+        if tmp:
+            shutil.rmtree(tmp, ignore_errors=True)
+    state = load_update_state()
+    state['installed'] = sha
+    state['installed_ref'] = ref
+    state['installed_at'] = time.time()
+    state['checked'] = time.time()
+    save_update_state(state)
+    print(green('[+]') + f' updated to {ref} {sha[:7]} (restart nullpoint to use it)')
+    return True
+
+
+def auto_update():
+    if os.environ.get('NULLPOINT_NO_UPDATE') == '1':
+        return
+    home_install = os.path.abspath(os.path.join(os.path.expanduser('~'), '.nullpoint'))
+    if os.path.abspath(APP_DIR) != home_install and not os.path.exists(os.path.join(APP_DIR, '.installed')):
+        return
+    state = load_update_state()
+    try:
+        last = float(state.get('checked', 0))
+    except Exception:
+        last = 0
+    if time.time() - last < UPDATE_EVERY:
+        return
+    run_update(auto=True)
+
+
+def cmd_update(rest):
+    arg = rest.strip().lower()
+    if arg in ('status', 'info'):
+        state = load_update_state()
+        if not state:
+            print(yellow('[-]') + ' no update info yet, run: update')
+            return
+        ref = state.get('installed_ref') or state.get('ref') or '?'
+        sha = (state.get('installed') or '')[:7] or '?'
+        print('installed: ' + cyan(f'{ref} {sha}'))
+        if state.get('installed_at'):
+            print('updated:   ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(float(state['installed_at']))))
+        if state.get('checked'):
+            print('checked:   ' + time.strftime('%Y-%m-%d %H:%M:%S', time.localtime(float(state['checked']))))
+        print(dim(f'repo: {UPDATE_REPO}'))
+        return
+    if arg in ('check', '--check', 'dry-run'):
+        run_update(check_only=True)
+        return
+    if arg in ('help', '-h', '--help'):
+        print(dim('update - update NULLPOINT from GitHub'))
+        print('  ' + cyan('update') + '          download and install the latest version')
+        print('  ' + cyan('update check') + '    only check if a newer version exists')
+        print('  ' + cyan('update status') + '   show the installed version and the last check')
+        print(dim('the launcher checks for updates itself every 6 hours'))
+        print(dim('disable auto update: export NULLPOINT_NO_UPDATE=1'))
+        return
+    run_update()
+
+
 def expand_history(cmd, hist):
     if cmd == '!!':
         if len(hist) < 2:
@@ -5515,6 +5730,7 @@ def print_help():
     print('  ' + cyan('demo') + '               full operation: recon + breach + wipe')
     print('  ' + cyan('target') + ' [ip] [host] show or change the target')
     print('  ' + cyan('status') + '             operation summary                  ' + dim('(opstat)'))
+    print('  ' + cyan('update') + ' [check|status]  update NULLPOINT from GitHub')
     print('  ' + cyan('clear') + '              clear the terminal')
     print('  ' + cyan('help') + '               this list')
     print()
@@ -5666,6 +5882,9 @@ def run_command(cmd):
     if c in ('ss', 'netstat'):
         cmd_ss(rest)
         return True
+    if c == 'update':
+        cmd_update(rest)
+        return True
     if c == 'tail':
         cmd_tail(rest)
         return True
@@ -5683,7 +5902,7 @@ def setup_readline():
         import readline
     except Exception:
         return
-    cmds = ['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'loot', 'get', 'install', 'apt', 'apt-get', 'deps', 'pkg', 'wipe', 'demo', 'target', 'status', 'opstat', 'ssh', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'msf', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ip', 'route', 'ss', 'cat', 'tail', 'history', 'ls', 'date', 'uname', 'whoami', 'id', 'pwd', 'hostname', 'bot', 'nullpoint', 'help', 'clear', 'exit']
+    cmds = ['recon', 'ghostrecon', 'breach', 'web', 'site', 'hack', 'loot', 'get', 'install', 'apt', 'apt-get', 'deps', 'pkg', 'wipe', 'demo', 'target', 'status', 'opstat', 'ssh', 'nmap', 'sqlmap', 'hydra', 'msfconsole', 'msf', 'whois', 'dig', 'nslookup', 'curl', 'ping', 'traceroute', 'nc', 'whatweb', 'arp', 'ip', 'route', 'ss', 'cat', 'tail', 'history', 'ls', 'date', 'uname', 'whoami', 'id', 'pwd', 'hostname', 'bot', 'update', 'nullpoint', 'help', 'clear', 'exit']
     domains = sorted(set(list(SITE_CATALOG.keys()) + list(GOV_BRANDS.keys())))
     pkgs = sorted(APT_PKGS.keys())
 
@@ -5866,6 +6085,7 @@ def menu_bot():
 
 def launcher():
     boot_splash()
+    auto_update()
     while True:
         print()
         print('  ' + green(bold('NULLPOINT')) + dim(f' launcher   target {STATE["ip"]} ({STATE["host"]})'))
@@ -5873,6 +6093,7 @@ def launcher():
         print('  ' + green('[2]') + ' Console        ' + dim('fake hacking shell, all commands'))
         print('  ' + green('[3]') + ' Telegram bot   ' + dim('blueprints, AI prompt, supercomputer builder'))
         print('  ' + green('[4]') + ' Help           ' + dim('commands and hotkeys'))
+        print('  ' + green('[5]') + ' Update         ' + dim('download the latest version from GitHub'))
         print('  ' + green('[0]') + ' Exit')
         print()
         try:
@@ -5890,11 +6111,13 @@ def launcher():
             menu_bot()
         elif ans in ('4', 'help', 'h', '?'):
             print_help()
+        elif ans in ('5', 'update', 'u'):
+            cmd_update('')
         elif ans in ('0', 'q', 'exit', 'quit'):
             print(dim('bye'))
             return
         else:
-            print(red('[-]') + ' choose 1, 2, 3, 4 or 0')
+            print(red('[-]') + ' choose 1, 2, 3, 4, 5 or 0')
 
 
 def main_loop():
@@ -5946,13 +6169,13 @@ def main():
     if '-h' in args or '--help' in args:
         print('NULLPOINT - fake hacking toolkit (simulation only)')
         print('usage: nullpoint [--help] [--version] [--console]')
-        print('no arguments: loading animation and launcher (web terminal, console, bot, help)')
+        print('no arguments: loading animation and launcher (web terminal, console, bot, help, update)')
         print('--console: start the console shell directly, without the launcher')
-        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, install [pkg...], wipe, demo, status, bot [token|status|run|clear], clear, exit')
+        print('commands: help, target, recon, breach, web <domain>, loot, get <file>, install [pkg...], wipe, demo, status, bot [token|status|run|clear], update [check|status], clear, exit')
         print('tools: nmap, sqlmap, hydra, msfconsole, ssh, whois, dig, nslookup, curl, ping, traceroute, nc, whatweb, arp, ip, route, ss, cat, tail, history')
         return
     if '--version' in args:
-        print('nullpoint 1.6')
+        print('nullpoint 1.7')
         return
     if '--console' in args:
         main_loop()

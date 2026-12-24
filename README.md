@@ -59,7 +59,9 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/freebu
 - создаёт команду `nullpoint` в `$PREFIX/bin` (Termux) или `~/.local/bin` (ПК) в виде обёртки, которая запускает `~/.nullpoint/nullpoint.py`, поэтому меню, веб-файлы и `bot.py` всегда находятся
 - запускает веб-терминал на `http://127.0.0.1:8000/` и открывает браузер через `termux-open-url`, `open` или `xdg-open`, либо печатает ссылку
 
-После установки команда `nullpoint` без аргументов показывает загрузочную ASCII-анимацию и меню: `1` веб-терминал в браузере, `2` консоль, `3` Telegram-бот, `4` справка, `0` выход. Анимация подстраивается под ширину экрана Termux. Сразу консоль без меню: `nullpoint --console`. Команды можно писать и сразу в строке запуска: `nullpoint bot token 123456789:AA...`, `nullpoint bot run`, `nullpoint web example.com`. Справка: `nullpoint --help`.
+После установки команда `nullpoint` без аргументов показывает загрузочную ASCII-анимацию и меню: `1` веб-терминал в браузере, `2` консоль, `3` Telegram-бот, `4` справка, `5` обновление, `0` выход. Анимация подстраивается под ширину экрана Termux. Сразу консоль без меню: `nullpoint --console`. Команды можно писать и сразу в строке запуска: `nullpoint bot token 123456789:AA...`, `nullpoint bot run`, `nullpoint web example.com`, `nullpoint update`. Справка: `nullpoint --help`.
+
+Автообновление: при запуске лаунчер раз в 6 часов сам проверяет ветку на GitHub и тихо ставит новую версию. Скачанные файлы заменяются в `~/.nullpoint`, токен бота и добыча не трогаются. Новая версия заработает после следующего запуска `nullpoint`. Проверить вручную: `nullpoint update check`, обновить сейчас: `nullpoint update`, посмотреть установленную версию: `nullpoint update status`. Отключить автообновление: `export NULLPOINT_NO_UPDATE=1`.
 
 Вариант 2: вручную, без установщика.
 
@@ -87,6 +89,7 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/freebu
 | `whois`, `dig`, `nslookup`, `curl -I`, `ping -c 4`, `traceroute`, `nc -zv`, `whatweb` | разведка в реальных форматах, данные из каталога и профиля цели |
 | `arp -a`, `ip route`, `ss -tunap`, `cat /etc/hosts`, `tail -f /var/log/auth.log` | содержимое оболочки: ARP, маршруты, соединения (включая сессию meterpreter), хосты, живой лог |
 | `bot token <TOKEN>` | сохранить токен Telegram-бота, `bot status`, `bot clear`, `bot help` |
+| `update [check|status]` | обновить NULLPOINT с GitHub, проверить обновление, показать версию; лаунчер делает это сам раз в 6 часов |
 | `web <домен>` | фейковый взлом известного сайта, алиасы `site` и `hack` |
 | `loot` | показать файлы, "добытые" при последнем взломе сайта |
 | `get <файл>` | скачать файл из добычи (пустой exe, фильм, документ .gov) |
@@ -360,7 +363,9 @@ What the installer does:
 - creates the `nullpoint` command in `$PREFIX/bin` (Termux) or `~/.local/bin` (PC) as a wrapper that runs `~/.nullpoint/nullpoint.py`, so the launcher, web files and `bot.py` are always found
 - starts the web terminal on `http://127.0.0.1:8000/` and opens the browser with `termux-open-url`, `open` or `xdg-open`, or prints the link
 
-After install, `nullpoint` with no arguments shows a loading ASCII animation and a menu: `1` web terminal in the browser, `2` console, `3` Telegram bot, `4` help, `0` exit. The animation adapts to the Termux screen width. Start the console directly: `nullpoint --console`. Commands also work right on the command line: `nullpoint bot token 123456789:AA...`, `nullpoint bot run`, `nullpoint web example.com`. Help: `nullpoint --help`.
+After install, `nullpoint` with no arguments shows a loading ASCII animation and a menu: `1` web terminal in the browser, `2` console, `3` Telegram bot, `4` help, `5` update, `0` exit. The animation adapts to the Termux screen width. Start the console directly: `nullpoint --console`. Commands also work right on the command line: `nullpoint bot token 123456789:AA...`, `nullpoint bot run`, `nullpoint web example.com`, `nullpoint update`. Help: `nullpoint --help`.
+
+Auto update: at startup the launcher checks GitHub every 6 hours and silently installs a new version. Files are replaced in `~/.nullpoint`; the bot token and loot are not touched. The new version starts on the next `nullpoint` launch. Check by hand: `nullpoint update check`, update now: `nullpoint update`, show the installed version: `nullpoint update status`. Disable auto update: `export NULLPOINT_NO_UPDATE=1`.
 
 Option 2: manual, no installer.
 
@@ -388,6 +393,7 @@ The commands are the same in the web terminal and in `nullpoint.py`:
 | `whois`, `dig`, `nslookup`, `curl -I`, `ping -c 4`, `traceroute`, `nc -zv`, `whatweb` | recon in real formats, data from the catalog and the target profile |
 | `arp -a`, `ip route`, `ss -tunap`, `cat /etc/hosts`, `tail -f /var/log/auth.log` | shell details: ARP, routes, connections (including the meterpreter session), hosts, live log |
 | `bot token <TOKEN>` | save a Telegram bot token, `bot status`, `bot clear`, `bot help` |
+| `update [check|status]` | update NULLPOINT from GitHub, check for updates, show the installed version; the launcher does this itself every 6 hours |
 | `web <domain>` | fake hack of a known website, aliases `site` and `hack` |
 | `loot` | list files from the last website hack |
 | `get <file>` | download a loot file (empty exe, movie, .gov document) |

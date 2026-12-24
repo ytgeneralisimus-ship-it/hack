@@ -84,6 +84,7 @@ fi
 
 mkdir -p "$INSTALL_DIR"
 cp -R "$SRC/." "$INSTALL_DIR/"
+: > "$INSTALL_DIR/.installed"
 rm -rf "$TMP"
 chmod +x "$INSTALL_DIR/nullpoint.py" 2>/dev/null || true
 echo "[nullpoint] installed to $INSTALL_DIR"
