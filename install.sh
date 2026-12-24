@@ -94,6 +94,9 @@ if [ "$MODE" = "cli" ]; then
     echo "[nullpoint] termux: pkg install python"
     exit 1
   fi
+  if ! [ -t 0 ] && ( true < /dev/tty ) 2>/dev/null; then
+    exec < /dev/tty
+  fi
   cd "$INSTALL_DIR"
   exec "$PY" "$INSTALL_DIR/nullpoint.py"
 fi
