@@ -2,6 +2,7 @@
 set -e
 
 REPO="ytgeneralisimus-ship-it/hack"
+FALLBACK_REF="freebuff/17f58fe034e2577cc53b3ec1"
 REF="${NULLPOINT_REF:-main}"
 PORT="${NULLPOINT_PORT:-8000}"
 INSTALL_DIR="${NULLPOINT_DIR:-$HOME/.nullpoint}"
@@ -39,27 +40,46 @@ if [ "$PLATFORM" = "termux" ] && ! command -v curl >/dev/null 2>&1 && ! command 
 fi
 
 TMP="$(mktemp -d 2>/dev/null || mktemp -d -t nullpoint)"
-TARBALL="$TMP/nullpoint.tar.gz"
-URL="https://github.com/$REPO/archive/refs/heads/$REF.tar.gz"
-echo "[nullpoint] downloading $REF ..."
-if command -v curl >/dev/null 2>&1; then
-  curl -fsSL --retry 2 -o "$TARBALL" "$URL"
-elif command -v wget >/dev/null 2>&1; then
-  wget -q -O "$TARBALL" "$URL"
-else
-  echo "[nullpoint] curl or wget is required"
-  exit 1
-fi
-
-tar -xzf "$TARBALL" -C "$TMP"
 SRC=""
-for d in "$TMP"/*/; do
-  SRC="${d%/}"
-  break
-done
-if [ -z "$SRC" ] || [ ! -f "$SRC/index.html" ]; then
-  echo "[nullpoint] download failed"
-  exit 1
+
+fetch_ref() {
+  local ref="$1"
+  local tarball="$TMP/nullpoint.tar.gz"
+  local url="https://github.com/$REPO/archive/refs/heads/$ref.tar.gz"
+  local d
+  rm -rf "$TMP/unpack"
+  mkdir -p "$TMP/unpack"
+  echo "[nullpoint] downloading $ref ..."
+  if command -v curl >/dev/null 2>&1; then
+    curl -fsSL --retry 2 -o "$tarball" "$url" || return 1
+  elif command -v wget >/dev/null 2>&1; then
+    wget -q -O "$tarball" "$url" || return 1
+  else
+    echo "[nullpoint] curl or wget is required"
+    return 1
+  fi
+  tar -xzf "$tarball" -C "$TMP/unpack" 2>/dev/null || return 1
+  SRC=""
+  for d in "$TMP/unpack"/*/; do
+    SRC="${d%/}"
+    break
+  done
+  if [ -z "$SRC" ] || [ ! -f "$SRC/index.html" ]; then
+    SRC=""
+    return 1
+  fi
+  return 0
+}
+
+if ! fetch_ref "$REF"; then
+  if [ -z "${NULLPOINT_REF:-}" ] && [ "$REF" = "main" ] && fetch_ref "$FALLBACK_REF"; then
+    REF="$FALLBACK_REF"
+    echo "[nullpoint] main has no app files yet, installed from branch $REF"
+  else
+    echo "[nullpoint] download failed"
+    rm -rf "$TMP"
+    exit 1
+  fi
 fi
 
 mkdir -p "$INSTALL_DIR"
@@ -81,7 +101,11 @@ else
   BIN="$HOME/.local/bin"
 fi
 mkdir -p "$BIN"
-cp "$INSTALL_DIR/nullpoint.py" "$BIN/nullpoint"
+PY_BIN="${PY:-python3}"
+cat > "$BIN/nullpoint" <<EOF
+#!/usr/bin/env bash
+exec "$PY_BIN" "$INSTALL_DIR/nullpoint.py" "\$@"
+EOF
 chmod +x "$BIN/nullpoint"
 case ":$PATH:" in
   *":$BIN:"*) ;;
@@ -98,7 +122,7 @@ if [ "$MODE" = "cli" ]; then
     exec < /dev/tty
   fi
   cd "$INSTALL_DIR"
-  exec "$PY" "$INSTALL_DIR/nullpoint.py"
+  exec "$PY" "$INSTALL_DIR/nullpoint.py" --console
 fi
 
 if [ -z "$PY" ]; then
@@ -129,6 +153,7 @@ if [ "$OPENED" = "1" ]; then
 else
   echo "[nullpoint] open in browser: $WEB_URL"
 fi
+echo "[nullpoint] launcher menu: stop the server with Ctrl+C, then run nullpoint"
 echo "[nullpoint] CLI version: run nullpoint (same fake toolkit inside the terminal)"
 echo "[nullpoint] press Ctrl+C to stop the web server"
 wait "$SERVER_PID"

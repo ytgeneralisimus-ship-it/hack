@@ -10,6 +10,7 @@ import math
 import json
 import shlex
 import difflib
+import subprocess
 
 if os.name == 'nt':
     os.system('')
@@ -5702,6 +5703,169 @@ def setup_readline():
             pass
 
 
+SPLASH_WIDE = [
+    r'  ███╗   ██╗██╗   ██╗██╗     ██╗     ██████╗  ██████╗ ██╗███╗   ██╗████████╗',
+    r'  ████╗  ██║██║   ██║██║     ██║     ██╔══██╗██╔═══██╗██║████╗  ██║╚══██╔══╝',
+    r'  ██╔██╗ ██║██║   ██║██║     ██║     ██████╔╝██║   ██║██║██╔██╗ ██║   ██║   ',
+    r'  ██║╚██╗██║██║   ██║██║     ██║     ██╔═══╝ ██║   ██║██║██║╚██╗██║   ██║   ',
+    r'  ██║ ╚████║╚██████╔╝███████╗███████╗██║     ╚██████╔╝██║██║ ╚████║   ██║   ',
+    r'  ╚═╝  ╚═══╝ ╚═════╝ ╚══════╝╚══════╝╚═╝      ╚═════╝ ╚═╝╚═╝  ╚═══╝   ╚═╝   ',
+]
+SPLASH_NARROW = [
+    r'  ┌──────────────────────────────┐',
+    r'  │  N U L L P O I N T           │',
+    r'  │  fake toolkit  -  launcher   │',
+    r'  └──────────────────────────────┘',
+]
+BOOT_STEPS = [
+    ('core', 'mount tun0 10.8.0.14 / wg0 10.66.0.14'),
+    ('proxy', '4 hops NL > DE > FR > SE'),
+    ('catalog', 'sites 1400+ / targets 10.10.14.0/24'),
+    ('modules', 'ghostrecon sqlhammer keyhydra shellforge blackout opstat'),
+    ('bot', 'telegram bot 1.1 / hardware catalog 657'),
+]
+
+
+def boot_splash():
+    if not TTY:
+        return
+    cols = shutil.get_terminal_size((80, 24)).columns
+    art = SPLASH_WIDE if cols >= 82 else SPLASH_NARROW
+    fast = SPEED < 0.5
+    delay = 0.012 if fast else 0.045
+    out = sys.stdout
+    try:
+        out.write('\033[?25l\033[2J\033[H')
+        out.flush()
+        for ln in art:
+            print(green(ln) if cols >= 82 else cyan(ln))
+            out.flush()
+            time.sleep(delay * 2)
+        print()
+        bar_w = max(10, min(26, cols - 36))
+        total = 24
+        for i in range(total + 1):
+            pct = int(i * 100 / total)
+            fill = int(bar_w * i / total)
+            bar = '█' * fill + '░' * (bar_w - fill)
+            spin = '|/-\\'[i % 4]
+            idx = min(len(BOOT_STEPS) - 1, i * len(BOOT_STEPS) // (total + 1))
+            name, info = BOOT_STEPS[idx]
+            line = f'  [{bar}] {pct:3d}%  {spin} {name}'
+            if cols >= 96:
+                line += '  ' + info
+            out.write('\r\033[K' + line)
+            out.flush()
+            time.sleep(delay)
+        out.write('\n')
+        print(green('[+]') + ' ready: fake toolkit loaded, no real network, nothing is hacked')
+        out.flush()
+    finally:
+        out.write('\033[?25h')
+        out.flush()
+
+
+def web_dir():
+    here = os.path.dirname(os.path.abspath(__file__))
+    if os.path.exists(os.path.join(here, 'index.html')):
+        return here
+    home = os.path.join(os.path.expanduser('~'), '.nullpoint')
+    if os.path.exists(os.path.join(home, 'index.html')):
+        return home
+    return here
+
+
+def open_local_url(url):
+    for name, cmd in (('termux-open-url', ['termux-open-url', url]), ('open', ['open', url]), ('xdg-open', ['xdg-open', url]), ('wslview', ['wslview', url])):
+        if shutil.which(name):
+            try:
+                subprocess.Popen(cmd, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+                return True
+            except Exception:
+                pass
+    return False
+
+
+def serve_web():
+    import functools
+    import http.server
+    import threading
+    d = web_dir()
+    if not os.path.exists(os.path.join(d, 'index.html')):
+        print(red('[!]') + ' web files not found next to nullpoint.py')
+        return
+    try:
+        base = int(str(os.environ.get('NULLPOINT_PORT', '8000')).strip() or '8000')
+    except Exception:
+        base = 8000
+    port = base
+
+    class Quiet(http.server.SimpleHTTPRequestHandler):
+        def log_message(self, *a):
+            pass
+
+    httpd = None
+    for p in range(base, base + 12):
+        try:
+            httpd = http.server.ThreadingHTTPServer(('127.0.0.1', p), functools.partial(Quiet, directory=d))
+            port = p
+            break
+        except OSError:
+            continue
+    if httpd is None:
+        print(red('[!]') + ' cannot bind a local port')
+        return
+    threading.Thread(target=httpd.serve_forever, daemon=True).start()
+    url = f'http://127.0.0.1:{port}/'
+    opened = open_local_url(url)
+    print()
+    print(green('[+]') + f' web terminal: {url}')
+    if not opened:
+        print(dim('open this URL in the browser on this device'))
+    print(dim('press Enter to stop the web server and return to the menu'))
+    try:
+        input()
+    except (EOFError, KeyboardInterrupt):
+        print()
+    finally:
+        httpd.shutdown()
+        httpd.server_close()
+    print(green('[+]') + ' web server stopped')
+
+
+def launcher():
+    boot_splash()
+    while True:
+        print()
+        print('  ' + green(bold('NULLPOINT')) + dim(f' launcher   target {STATE["ip"]} ({STATE["host"]})'))
+        print('  ' + green('[1]') + ' Web terminal   ' + dim('open the browser terminal'))
+        print('  ' + green('[2]') + ' Console        ' + dim('fake hacking shell, all commands'))
+        print('  ' + green('[3]') + ' Telegram bot   ' + dim('blueprints, AI prompt, supercomputer builder'))
+        print('  ' + green('[4]') + ' Help           ' + dim('commands and hotkeys'))
+        print('  ' + green('[0]') + ' Exit')
+        print()
+        try:
+            ans = input(cyan('nullpoint> ')).strip().lower()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return
+        if ans in ('1', 'web', 'w'):
+            serve_web()
+        elif ans in ('2', 'console', 'cli', 'shell', 'c'):
+            print()
+            main_loop()
+            print(dim('back to launcher'))
+        elif ans in ('3', 'bot', 'b'):
+            cmd_bot('run')
+        elif ans in ('4', 'help', 'h', '?'):
+            print_help()
+        elif ans in ('0', 'q', 'exit', 'quit'):
+            print(dim('bye'))
+            return
+        else:
+            print(red('[-]') + ' choose 1, 2, 3, 4 or 0')
+
+
 def main_loop():
     setup_readline()
     while True:
@@ -5750,12 +5914,23 @@ def main():
     args = sys.argv[1:]
     if '-h' in args or '--help' in args:
         print('NULLPOINT - fake hacking toolkit (simulation only)')
-        print('usage: nullpoint [--help] [--version]')
+        print('usage: nullpoint [--help] [--version] [--console]')
+        print('no arguments: loading animation and launcher (web terminal, console, bot, help)')
+        print('--console: start the console shell directly, without the launcher')
         print('commands: help, target, recon, breach, web <domain>, loot, get <file>, install [pkg...], wipe, demo, status, bot [token|status|run|clear], clear, exit')
         print('tools: nmap, sqlmap, hydra, msfconsole, ssh, whois, dig, nslookup, curl, ping, traceroute, nc, whatweb, arp, ip, route, ss, cat, tail, history')
         return
     if '--version' in args:
-        print('nullpoint 1.3')
+        print('nullpoint 1.4')
+        return
+    if '--console' in args:
+        main_loop()
+        return
+    if args:
+        run_command(' '.join(args))
+        return
+    if TTY:
+        launcher()
         return
     main_loop()
 

@@ -33,13 +33,15 @@ NULLPOINT - это сборник фейковых хакерских утили
 Вариант 1: установка одной командой. Подходит для Termux на Android, Linux, macOS и WSL. Скрипт `install.sh` сам определяет платформу, скачивает репозиторий в `~/.nullpoint`, ставит команду `nullpoint` и запускает веб-терминал:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/freebuff/17f58fe034e2577cc53b3ec1/install.sh | bash
 ```
+
+Установщик сам проверяет `main`: если там ещё нет файлов приложения, он скачивает ветку с приложением. Когда приложение уже в `main`, работает та же команда с `main/install.sh`.
 
 Сразу запустить консольную версию в этом же окне:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/install.sh | bash -s -- --cli
+curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/freebuff/17f58fe034e2577cc53b3ec1/install.sh | bash -s -- --cli
 ```
 
 Другие параметры установщика:
@@ -54,10 +56,10 @@ curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/i
 - определяет платформу: Termux, Linux, macOS или WSL
 - в Termux при нехватке curl, wget или python ставит их через `pkg install`
 - скачивает архив репозитория и распаковывает его в `~/.nullpoint`
-- создаёт команду `nullpoint` в `$PREFIX/bin` (Termux) или `~/.local/bin` (ПК)
+- создаёт команду `nullpoint` в `$PREFIX/bin` (Termux) или `~/.local/bin` (ПК) в виде обёртки, которая запускает `~/.nullpoint/nullpoint.py`, поэтому меню, веб-файлы и `bot.py` всегда находятся
 - запускает веб-терминал на `http://127.0.0.1:8000/` и открывает браузер через `termux-open-url`, `open` или `xdg-open`, либо печатает ссылку
 
-После установки команда `nullpoint` в любой момент запускает консольную версию, `nullpoint --help` показывает справку.
+После установки команда `nullpoint` без аргументов показывает загрузочную ASCII-анимацию и меню: `1` веб-терминал в браузере, `2` консоль, `3` Telegram-бот, `4` справка, `0` выход. Анимация подстраивается под ширину экрана Termux. Сразу консоль без меню: `nullpoint --console`. Команды можно писать и сразу в строке запуска: `nullpoint bot token 123456789:AA...`, `nullpoint bot run`, `nullpoint web example.com`. Справка: `nullpoint --help`.
 
 Вариант 2: вручную, без установщика.
 
@@ -212,7 +214,7 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 
 1. Создайте бота у `@BotFather` и скопируйте токен.
 2. Сохраните токен: `nullpoint bot token 123456789:AA...` (консоль) или `bot token 123456789:AA...` (веб-терминал, токен останется в этом браузере). Токен хранится в `~/.nullpoint/bot.json` с правами 600 и нигде не печатается полностью.
-3. Запустите: `nullpoint bot run` или `python3 bot.py`. Веб-версия бота не крутит: страница только сохраняет токен, а запускать бота нужно в консоли.
+3. Запустите: в меню `nullpoint` выберите `3` (Telegram bot), или выполните `nullpoint bot run`, или `python3 bot.py`. Веб-версия бота не крутит: страница только сохраняет токен, а запускать бота нужно в консоли.
 
 Что умеет бот:
 
@@ -258,7 +260,7 @@ known hosts: rockstargames.com, warnerbros.com, whitehouse.gov, example.com
 - `index.html` - разметка веб-терминала
 - `style.css` - оформление веб-терминала
 - `app.js` - логика веб-терминала: загрузка, оболочка, утилиты, target, web, install, верхняя панель, боковая панель с узлами и графиком трафика, звук, ввод с телефона
-- `nullpoint.py` - консольная версия для Termux и ПК
+- `nullpoint.py` - консольная версия для Termux и ПК: загрузочная ASCII-анимация, меню запуска (веб-терминал, консоль, бот, справка), оболочка и все утилиты
 - `bot.py` - необязательный Telegram-бот: выбор языка, меню на inline-кнопках, инструкция и промпт для ИИ, конструктор суперкомпьютера
 - `install.sh` - установщик с определением платформы и автоскачиванием
 - `README.md` - этот файл
@@ -332,13 +334,15 @@ None of the tools touch a real system. It is a simulation for the viewer.
 Option 1: one-command install. Works on Termux for Android, Linux, macOS and WSL. The `install.sh` script detects the platform, downloads the repository to `~/.nullpoint`, installs the `nullpoint` command and launches the web terminal:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/install.sh | bash
+curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/freebuff/17f58fe034e2577cc53b3ec1/install.sh | bash
 ```
+
+The installer checks `main` first: if the app files are not there yet, it downloads the branch with the app. Once the app is in `main`, the same command with `main/install.sh` works.
 
 Start the console version in the same window right away:
 
 ```
-curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/main/install.sh | bash -s -- --cli
+curl -fsSL https://raw.githubusercontent.com/ytgeneralisimus-ship-it/hack/freebuff/17f58fe034e2577cc53b3ec1/install.sh | bash -s -- --cli
 ```
 
 Other installer options:
@@ -353,10 +357,10 @@ What the installer does:
 - detects the platform: Termux, Linux, macOS or WSL
 - on Termux, installs missing curl, wget or python with `pkg install`
 - downloads the repository archive and unpacks it to `~/.nullpoint`
-- creates the `nullpoint` command in `$PREFIX/bin` (Termux) or `~/.local/bin` (PC)
+- creates the `nullpoint` command in `$PREFIX/bin` (Termux) or `~/.local/bin` (PC) as a wrapper that runs `~/.nullpoint/nullpoint.py`, so the launcher, web files and `bot.py` are always found
 - starts the web terminal on `http://127.0.0.1:8000/` and opens the browser with `termux-open-url`, `open` or `xdg-open`, or prints the link
 
-After install, `nullpoint` starts the console version at any time, and `nullpoint --help` shows help.
+After install, `nullpoint` with no arguments shows a loading ASCII animation and a menu: `1` web terminal in the browser, `2` console, `3` Telegram bot, `4` help, `0` exit. The animation adapts to the Termux screen width. Start the console directly: `nullpoint --console`. Commands also work right on the command line: `nullpoint bot token 123456789:AA...`, `nullpoint bot run`, `nullpoint web example.com`. Help: `nullpoint --help`.
 
 Option 2: manual, no installer.
 
@@ -511,7 +515,7 @@ Start:
 
 1. Create a bot with `@BotFather` and copy the token.
 2. Save the token: `nullpoint bot token 123456789:AA...` (console) or `bot token 123456789:AA...` (web terminal, the token stays in this browser). The token is stored in `~/.nullpoint/bot.json` with mode 600 and is never printed in full.
-3. Start it: `nullpoint bot run` or `python3 bot.py`. The web page does not keep the bot running: it only saves the token, and the bot must be started in the console.
+3. Start it: pick `3` (Telegram bot) in the `nullpoint` menu, or run `nullpoint bot run`, or `python3 bot.py`. The web page does not keep the bot running: it only saves the token, and the bot must be started in the console.
 
 What the bot does:
 
@@ -557,7 +561,7 @@ Check the logic offline: `python3 bot.py --selftest` (prints `selftest ok`).
 - `index.html` - web terminal markup
 - `style.css` - web terminal styling
 - `app.js` - web terminal logic: boot, shell, tools, target, web, install, top bar, side panel with nodes and traffic graph, sound, phone input
-- `nullpoint.py` - console version for Termux and PC
+- `nullpoint.py` - console version for Termux and PC: loading ASCII animation, launcher menu (web terminal, console, bot, help), shell and all tools
 - `bot.py` - optional Telegram bot: language choice, inline menu, library instructions and AI prompt, supercomputer builder
 - `install.sh` - installer with platform detection and auto download
 - `README.md` - this file
